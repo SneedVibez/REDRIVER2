@@ -423,6 +423,18 @@ void InitShadow(void)
 		shadowuv.v0 += 1;
 	}
 
+#ifndef PSX
+	// [A] San Francisco of Driver 1 has it one pixel to the right of the picture
+	// and a dark line from outside of it was on the edge of the shadow
+	if (IS_D1_LEVEL(GameLevel) && (texinf->x & 1))
+	{
+		shadowuv.u0 -= 1;
+		shadowuv.u1 -= 1;
+		shadowuv.u2 -= 1;
+		shadowuv.u3 -= 1;
+	}
+#endif
+
 	shadowpoly.id = 4;
 	shadowpoly.texture_set = pos.texture_page;
 	shadowpoly.texture_id = pos.texture_number;
