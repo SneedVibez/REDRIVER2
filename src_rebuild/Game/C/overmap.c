@@ -16,6 +16,7 @@
 #include "felony.h"
 #include "pad.h"
 #include "ASM/rnc_2.h"
+#include "d1level.h"
 
 struct MAPTEX
 {
@@ -31,12 +32,18 @@ struct OVERMAP
 	int scale;
 };
 
-OVERMAP overlaidmaps[4] =
+OVERMAP overlaidmaps[8] =
 {
 	{ 197, 318, 384, 672, 252, 0x99, 2145 },
 	{ 229, 85, 544, 352, 187, 0x88, 2048 },
 	{ 68, 457, 288, 672, 189, 0xBB, 1911 },
-	{ 159, 207, 416, 576, 252, 0x44, 2048 }
+	{ 159, 207, 416, 576, 252, 0x44, 2048 },
+
+	// [A] Driver 1: Miami, San Francisco, Los Angeles, New York
+	{ 80, 145, 256, 384, 96, 0, 1920 },
+	{ 162, 203, 416, 384, 156, 0, 1920 },
+	{ 206, -38, 416, 192, 78, 0, 1920 },
+	{ 93, 160, 224, 384, 84, 0, 1920 }
 };
 
 SXYPAIR MapSegmentPos[16];
@@ -48,16 +55,23 @@ XYPAIR NVertex[4] = {
 	{ 2, -3 } 
 };
 
-XYPAIR north[4] = { 
+XYPAIR north[8] = { 
 	{ 0, 20 },
 	{ 0, 20 }, 
 	{ 0, 20 }, 
-	{ 0, 20 } 
+	{ 0, 20 },
+
+	// [A] Driver 1. Miami and San Francisco are turned
+	{ -20, 0 },
+	{ 0, -20 },
+	{ 0, 20 },
+	{ 0, 20 }
 };
 
 static short big_north[] =
 {
-	2048, 2048, 2048, 2048
+	2048, 2048, 2048, 2048,
+	3072, 0, 2048, 2048
 };
 
 VECTOR player_position = { 0, 0, 0, 0 };
@@ -381,6 +395,16 @@ void ProcessOverlayLump(char *lump_ptr, int lump_size)
 
 	GetTextureDetails("OVERHEAD", &info);
 
+#ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		// [A] Driver 1 doesn't have this texture, use the free space below it's sky
+		info.tpageid = GetTPage(0, 0, 320, 0);
+		info.coords.u0 = 0;
+		info.coords.v0 = 128;
+	}
+#endif
+
 	MapTPage = info.tpageid;
 	MapClut = GetClut(mapclutpos.x, mapclutpos.y);
 
@@ -395,6 +419,21 @@ void ProcessOverlayLump(char *lump_ptr, int lump_size)
 		MapSegmentPos[i].x = info.coords.u0 + (i & 3) * 32;
 		MapSegmentPos[i].y = info.coords.v0 + (i / 4) * 32;
 	}
+
+#ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		// lumps are still in the memory pool and unpacked map is bigger, so it can't be placed there
+		static char mapTiles[156 * 512];
+		MapBitMaps = mapTiles;
+
+		D1_UnpackOverlayMap(lump_ptr, MapBitMaps, overlaidmaps[GameLevel].width, overlaidmaps[GameLevel].height);
+
+		LoadImage(&mapclutpos, (u_long*)(lump_ptr + 512));
+		DrawSync(0);
+		return;
+	}
+#endif
 
 	D_MALLOC_BEGIN()
 
@@ -427,6 +466,11 @@ void LoadMapTile(int tpage, int x, int y)
 	if (idx > -1 && idx < overlaidmaps[GameLevel].toptile &&
 		temp > -1 && temp < overlaidmaps[GameLevel].width)
 	{
+#ifndef PSX
+		if (IS_D1_LEVEL(GameLevel))
+			memcpy(MapBuffer, MapBitMaps + idx * 512, 512);
+		else
+#endif
 		UnpackRNC(MapBitMaps + *((ushort*)MapBitMaps + idx), MapBuffer);
 	}
 	else

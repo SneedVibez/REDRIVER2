@@ -9,6 +9,7 @@
 #include "camera.h"
 #include "felony.h"
 #include "map.h"
+#include "mission.h"
 
 #define DEBUG_PATHFINDING_VIEW	0
 
@@ -280,7 +281,8 @@ void WunCell(VECTOR* pbase)
 
 	// if base height differs from map height too much (we are on bridge etc)
 	// we then use base height to ensure that obstacles are locally correct
-	if (ABS(height1 - v[0].vy) > 100)
+	// [A] Driver 1 cities have hills but no bridges above of the roads
+	if (ABS(height1 - v[0].vy) > 100 && !IS_D1_LEVEL(GameLevel))
 		v[0].vy = height1;
 
 	v[0].vy += 32;

@@ -1,4 +1,5 @@
 #include "driver2.h"
+#include "d1level.h"
 #include "dr2roads.h"
 
 #include "system.h"
@@ -331,6 +332,12 @@ sdPlane* sdGetCell(VECTOR *pos)
 	XYPAIR cellPos;
 
 #ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		sdLevel = 0;
+		return D1_GetCell(pos);
+	}
+
 	if (gDemoLevel)
 		return sdGetCell_alpha16(pos);
 #endif
@@ -456,6 +463,9 @@ int RoadInCell(VECTOR *pos)
 	XYPAIR cellPos;
 
 #ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+		return D1_RoadInCell(pos);
+
 	if (gDemoLevel)
 	{
 		return RoadInCell_alpha16(pos);

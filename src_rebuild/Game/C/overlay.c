@@ -546,7 +546,7 @@ void DrawDrivingGameOverlays(void)
 	switch (GameType) 
 	{
 		case GAME_GETAWAY:
-			table = &ScoreTables.GetawayTable[GameLevel][gSubGameNumber][0];
+			table = &ScoreTables.GetawayTable[D2_LEVEL(GameLevel)][gSubGameNumber][0];
 
 			x = PrintString(G_LTXT(GTXT_Best), gOverlayXPos, 60);
 			PrintScoreTableTime(x + 3, 60, table->time);
@@ -555,7 +555,7 @@ void DrawDrivingGameOverlays(void)
 
 			if (NumPlayers == 1) 
 			{
-				table = &ScoreTables.CheckpointTable[GameLevel][gSubGameNumber][0];
+				table = &ScoreTables.CheckpointTable[D2_LEVEL(GameLevel)][gSubGameNumber][0];
 				x = PrintStringRightAligned(G_LTXT(GTXT_Checks), gOverlayXOppPos + 70, 16);
 
 				sprintf(string, "%d/5", gPlayerScore.items);
@@ -582,7 +582,7 @@ void DrawDrivingGameOverlays(void)
 
 			if (NumPlayers == 1)
 			{
-				table = &ScoreTables.GateRaceTable[GameLevel][gSubGameNumber][0];
+				table = &ScoreTables.GateRaceTable[D2_LEVEL(GameLevel)][gSubGameNumber][0];
 				x = PrintStringRightAligned(G_LTXT(GTXT_Gate), gOverlayXOppPos + 50, 16);
 
 				sprintf(string, "%d / %d", gPlayerScore.items, 100);
@@ -608,7 +608,7 @@ void DrawDrivingGameOverlays(void)
 			break;
 		case GAME_TRAILBLAZER:
 			
-			table = &ScoreTables.TrailblazerTable[GameLevel][gSubGameNumber][0];
+			table = &ScoreTables.TrailblazerTable[D2_LEVEL(GameLevel)][gSubGameNumber][0];
 			x = PrintStringRightAligned(G_LTXT(GTXT_Cone), gOverlayXOppPos + 55, 16);
 		
 			sprintf(string, "%d / %d", gPlayerScore.items, 100);
@@ -622,7 +622,7 @@ void DrawDrivingGameOverlays(void)
 
 			break;
 		case GAME_SURVIVAL:
-			table = &ScoreTables.SurvivalTable[GameLevel][gSubGameNumber][0];
+			table = &ScoreTables.SurvivalTable[D2_LEVEL(GameLevel)][gSubGameNumber][0];
 			x = PrintString(G_LTXT(GTXT_Best), gOverlayXPos, 36);
 			PrintScoreTableTime(x + 3, 36, table->time);
 			break;

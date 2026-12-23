@@ -3400,7 +3400,7 @@ VECTOR* TriggerEvent(int i)
 		return NULL;
 	}
 
-	if (GameLevel >= 2 && i > 0 && i < 4) // Vegas and Rio detonators
+	if ((GameLevel == 2 || GameLevel == 3) && i > 0 && i < 4) // Vegas and Rio detonators
 	{
 		if (stage[i] == 0)
 		{
@@ -3677,6 +3677,10 @@ void SetSpecialCamera(SpecialCamera type, int change)
 
 	int* hackCamera;
 	short* boat;
+
+	// [A] there are no events in Driver 1 cities
+	if (IS_D1_LEVEL(GameLevel))
+		return;
 
 	if (change == 0 && type != SPECIAL_CAMERA_WAIT)
 	{

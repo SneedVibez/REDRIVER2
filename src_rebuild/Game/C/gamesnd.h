@@ -69,6 +69,7 @@ struct SPEECH_QUEUE
 };
 
 extern int gDriver1Music;
+extern int gPlayingD1Music;
 
 extern int TimeSinceLastSpeech;
 

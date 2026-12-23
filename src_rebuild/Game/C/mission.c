@@ -1,4 +1,5 @@
 #include "driver2.h"
+#include "d1level.h"
 #include "mission.h"
 
 #include "system.h"
@@ -486,6 +487,11 @@ void LoadMission(int missionnum)
 
 	MissionHeader->id = 0;
 
+#ifndef PSX
+	// [A] play it in Driver 1 city
+	D1_SetupMission();
+#endif
+
 	// load specific multiplayerrr regions
 	if (MissionHeader->region != 0)
 	{
@@ -506,6 +512,16 @@ void LoadMission(int missionnum)
 		PlayerStartInfo[0]->rotation = MissionHeader->playerStartRotation;
 		PlayerStartInfo[0]->position.vx = MissionHeader->playerStartPosition.x;
 		PlayerStartInfo[0]->position.vz = MissionHeader->playerStartPosition.y;
+
+#ifndef PSX
+		// [A] second player starts next to the first one
+		if (IS_D1_LEVEL(GameLevel) && NumPlayers == 2)
+		{
+			PlayerStartInfo[1]->rotation = MissionHeader->playerStartRotation;
+			PlayerStartInfo[1]->position.vx = MissionHeader->playerStartPosition.x + 600;
+			PlayerStartInfo[1]->position.vz = MissionHeader->playerStartPosition.y;
+		}
+#endif
 	
 #ifdef DEBUG_OPTIONS
 		if(gStartPos.x != 0 && gStartPos.z != 0)
@@ -1339,6 +1355,10 @@ int Swap2Cars(int curslot, int newslot)
 	// swap ids
 	car_data[newslot].id = newslot;
 	car_data[curslot].id = curslot;
+
+#ifndef PSX
+	SwapCarDents(newslot, curslot);
+#endif
 
 	// swap target car id
 	if (MainPlayer.cameraCarId == newslot)

@@ -973,7 +973,7 @@ typedef struct PEDESTRIAN
 	char speed;
 	char doing_turn;
 	char finished_turn;
-	char seat_index;
+	short seat_index;	// [A] was char, there are up to 563 seats
 	u_char pallet;
 	char type;
 } *LPPEDESTRIAN;

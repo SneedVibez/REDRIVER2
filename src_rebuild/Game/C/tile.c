@@ -222,7 +222,7 @@ void DrawTILES(PACKED_CELL_OBJECT** tiles, int tile_amount)
 	if (gTimeOfDay > -1) 
 	{
 		int combo = combointensity;
-		if (gTimeOfDay < TIME_NIGHT)
+		if (gTimeOfDay < TIME_NIGHT || GameLevel == D1_LEVEL_LA)
 		{
 			plotContext.colour = combo & 0xffffffU | 0x2C000000;
 		}
@@ -617,6 +617,42 @@ void SubdivNxM(char *polys, int n, int m, int ofse)
 	plotContext.ot -= ofse;
 }
 
+// [A] Road marking without texture, only Driver 1 has those (tile type 2)
+void DrawFlatTilePoly(u_char* poly, int ofse)
+{
+	POLY_F4* prim;
+	int opz, z;
+	SVECTOR* verts = plotContext.verts;
+
+	prim = (POLY_F4*)plotContext.primptr;
+
+	gte_ldv3(&verts[poly[4]], &verts[poly[5]], &verts[poly[7]]);
+	gte_rtpt();
+	gte_nclip();
+	gte_stopz(&opz);
+	gte_avsz3();
+	gte_stotz(&z);
+
+	if (opz <= 0 || z <= 5)
+		return;
+
+	setPolyF4(prim);
+
+	gte_stsxy3(&prim->x0, &prim->x1, &prim->x2);
+
+	gte_ldv0(&verts[poly[6]]);
+	gte_rtps();
+	gte_stsxy(&prim->x3);
+
+	// color has the same brightness as textures around
+	prim->r0 = MIN(255, poly[8] * (plotContext.colour & 255) >> 7);
+	prim->g0 = MIN(255, poly[9] * (plotContext.colour >> 8 & 255) >> 7);
+	prim->b0 = MIN(255, poly[10] * (plotContext.colour >> 16 & 255) >> 7);
+
+	addPrim(plotContext.ot + (z >> 1) + ofse, prim);
+	plotContext.primptr += sizeof(POLY_F4);
+}
+
 // [D] [T]
 void TileNxN(MODEL *model, int levels, int Dofse)
 {
@@ -655,6 +691,9 @@ void TileNxN(MODEL *model, int levels, int Dofse)
 		case 1:
 			PGXP_SetZOffsetScale(0.0f, ofse > 200 ? 1.008f : 0.995f);
 			break;
+		case 2:
+			PGXP_SetZOffsetScale(0.0f, 0.991f);
+			break;
 		case 3:
 			PGXP_SetZOffsetScale(0.0f, ofse < 40 ? 1.0f : 0.991f);
 			break;
@@ -664,7 +703,10 @@ void TileNxN(MODEL *model, int levels, int Dofse)
 		}
 #endif
 
-		SubdivNxM((char*)polys, levels, _m[ttype], _ofse[ttype]);
+		if (ttype == 2 && (*polys & 0x1f) == 17)
+			DrawFlatTilePoly(polys, Dofse);
+		else
+			SubdivNxM((char*)polys, levels, _m[ttype], _ofse[ttype]);
 
 		ttype = tileTypes & 7;
 		tileTypes >>= 3;

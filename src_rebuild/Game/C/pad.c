@@ -422,6 +422,13 @@ void ReadControllers(void)
 
 #ifndef PSX
 	PsyX_UpdateInput();
+#ifdef DEBUG_OPTIONS
+	{
+		extern void AutoTest_Pad(unsigned char* raw, int inGame);
+		extern int gInFrontend;
+		AutoTest_Pad((unsigned char*)padbuffer[0], !gInFrontend);
+	}
+#endif
 #endif
 
 	if (DuplicatePadData.buffer)

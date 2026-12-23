@@ -6,6 +6,7 @@
 #endif // !PSX
 
 #include "pad.h"
+#include "d1level.h"
 #include "spool.h"
 #include "map.h"
 #include "system.h"
@@ -757,6 +758,24 @@ void CheckLoadAreaData(int cellx, int cellz)
 	int force_load_boundary;
 	int i;
 	Spool *spoolptr;
+
+#ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		// [A] map regions are different so original ones are checked there
+		load = D1_FindArea(current_cell_x, current_cell_z, LoadedArea);
+
+		if (load == -1 || load == LoadedArea)
+			return;
+
+		LoadedArea = load;
+		LoadingArea = 1;
+
+		LoadInAreaTSets(LoadedArea);
+		LoadInAreaModels(LoadedArea);
+		return;
+	}
+#endif
 
 	if (spoolinfo_offsets[current_region] == 0xffff)
 		return;
@@ -2158,6 +2177,7 @@ void CheckSpecialSpool(void)
 	}
 
 	if (allowSpecSpooling && 
+		!IS_D1_LEVEL(GameLevel) &&
 		specSpoolComplete != 1 && 
 		specialState == SpecSpool_None &&
 		GameType != GAME_PURSUIT &&
@@ -2284,7 +2304,8 @@ void InitSpecSpool(void)
 		allowSpecSpooling = 0;
 #endif
 
-	if(residentCarModels[SPECIAL_CAR_SLOT] < 8)
+	// [A] Driver 1 cars are loaded with the level and don't get spooled
+	if(residentCarModels[SPECIAL_CAR_SLOT] < 8 || IS_D1_LEVEL(GameLevel))
 		allowSpecSpooling = 0;
 
 	specModelValid = 1;

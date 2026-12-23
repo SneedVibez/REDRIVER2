@@ -34,14 +34,6 @@ struct CAR_COLLISION_BOX
 	int min_z, max_z;
 };
 
-typedef struct SEATED_PEDESTRIANS
-{
-	int x;
-	int z;
-	short rotation;
-	char index;
-	char pad;
-} *SEATEDPTR;
 
 MODEL* pmTannerModels[17] = { 0 };
 MODEL* pmJerichoModels[6] = { 0 };
@@ -2161,6 +2153,8 @@ void SetPedestrianTurn(LPPEDESTRIAN pedestrian, int turn)
 	pedestrian->velocity.vz = FIXEDH(speed * RCOS(dir));
 }
 
+#define MAX_SEATS_CHECKED	1024
+
 // [D] [T]
 SEATEDPTR FindSeated(void)
 {
@@ -2176,6 +2170,9 @@ SEATEDPTR FindSeated(void)
 		return NULL;
 
 	count1 = 3;
+
+	// [A] all seats might be taken
+	int tries = MAX_SEATS_CHECKED;
 
 	do
 	{
@@ -2197,12 +2194,12 @@ SEATEDPTR FindSeated(void)
 		
 			if((dx * dx + dz * dz) - 11U < 29)
 			{
-				add_seated(seatedptr, seated_count);
+				add_seated(seatedptr, seatedptr - seated_pedestrian);	// [A] was the next one
 				return seatedptr;
 			}
 		}
 
-	} while (count1 != 0);
+	} while (count1 != 0 && --tries > 0);
 
 	return NULL;
 }
@@ -2867,6 +2864,11 @@ int ActivatePlayerPedestrian(CAR_DATA* pCar, char* padId, int direction, LONGVEC
 	}
 
 	pedptr = CreatePedestrian();
+
+	// [A]
+	if (pedptr == NULL)
+		return 0;
+
 	numTannerPeds++;
 
 	pedptr->interest = 0;		// idle timer
@@ -2998,7 +3000,8 @@ void DeActivatePlayerPedestrian(LPPEDESTRIAN pPed)
 	if (!cp)
 		return;
 
-	if (cp->ap.model == SPECIAL_CAR_SLOT)
+	// [A] all player cars of Driver 1 are in that slot
+	if (cp->ap.model == SPECIAL_CAR_SLOT && !IS_D1_LEVEL(GameLevel))
 		getIn = FindPointOfCollision(cp, pPed);
 	else if (cp && TannerCanEnterCar(cp, distToCarSq))
 		getIn = 1;

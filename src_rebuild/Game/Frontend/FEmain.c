@@ -21,6 +21,7 @@
 #include "C/loadsave.h"
 #include "C/spool.h"
 #include "C/state.h"
+#include "C/d1level.h"
 
 #ifndef PSX
 
@@ -318,7 +319,7 @@ enum FEButtonAction
 #ifdef USE_EMBEDDED_FRONTEND_SCREENS
 #include "FEscreens.inc"
 #else
-PSXSCREEN PsxScreens[42];
+PSXSCREEN PsxScreens[44];
 #endif
 
 #define FE_OTSIZE 16
@@ -379,6 +380,8 @@ int UserReplaySelectScreen(int bSetup);
 int TimeOfDaySelectScreen(int bSetup);
 int DemoScreen(int bSetup);
 int MiniCarsOnOffScreen(int bSetup);
+int D1CitySelectScreen(int bSetup);
+int D1CarSelectScreen(int bSetup);
 
 screenFunc fpUserFunctions[] = {
 	CentreScreen,
@@ -404,7 +407,9 @@ screenFunc fpUserFunctions[] = {
 	UserReplaySelectScreen,
 	TimeOfDaySelectScreen,
 	DemoScreen,
-	MiniCarsOnOffScreen
+	MiniCarsOnOffScreen,
+	D1CitySelectScreen,
+	D1CarSelectScreen
 };
 
 char* gfxNames[4] = {
@@ -731,9 +736,11 @@ void SetVariable(int var)
 	{
 		case 1:
 			GameLevel = value;
+			gWantedD1City = -1;
 			break;
 		case 2:
 			GameType = (GAMETYPE)value;
+			gWantedD1City = -1;
 
 			if (value != GAME_COPSANDROBBERS)
 				gWantNight = 0;
@@ -749,6 +756,7 @@ void SetVariable(int var)
 		case 5:
 			gCurrentMissionNumber = 1;
 			GameType = GAME_MISSION;
+			gWantedD1City = -1;
 			break;
 		case 6:
 			pScreenStack[ScreenDepth] = pCurrScreen;
@@ -798,6 +806,7 @@ void SetVariable(int var)
 				// [A] load progress
 				if(LoadCurrentGame())
 				{
+					gWantedD1City = -1;
 					GameType = GAME_CONTINUEMISSION;
 					SetState(STATE_GAMESTART);
 				}
@@ -821,12 +830,31 @@ void SetVariable(int var)
 			break;
 		case 12:
 			GameLevel = 3;
+			gWantedD1City = -1;
 			gSubGameNumber = (value == 0) ? 2 : 0;
 			break;
 		case 13:
 			GameType = GAME_IDLEDEMO;
 			gCurrentMissionNumber = (value + 400);
+			gWantedD1City = -1;
 			break;
+#ifndef PSX
+		case 16: // [A] Driver 1 city
+			GameLevel = 0;
+			gWantedD1City = value;
+
+			// textures of Los Angeles are made for the night
+			if (value == 2)
+			{
+				gWantNight = 1;
+				wantedWeather = 0;
+				wantedTimeOfDay = TIME_NIGHT;
+			}
+			break;
+		case 17: // [A] Driver 1 car
+			wantedCar[0] = value;
+			break;
+#endif
 #if ENABLE_BONUS_CONTENT
 		case 14: // [A]
 		{
@@ -1327,6 +1355,36 @@ void LoadFrontendScreens(int full)
 		// [A] SCREEN HACKS
 		// Time of day extended screen
 		PsxScreens[3].userFunctionNum = 22;			// TimeOfDaySelectScreen
+#endif
+#ifndef PSX
+		// Driver 1 cities, last item of the city list
+		{
+			int numCities = 0;
+
+			for (int i = 0; i < D1_NUM_LEVELS; i++)
+				numCities += D1_IsAvailable(D1_FIRST_LEVEL + i);
+
+			if (numCities > 0 && PsxScreens[1].numButtons == 4)
+			{
+				PSXBUTTON& btn = PsxScreens[1].buttons[4];
+
+				btn = PsxScreens[1].buttons[3];
+				btn.y += 41;
+				btn.s_y += 41;
+				btn.u = 4;
+				btn.d = 1;
+				btn.action = FE_MAKEVAR(BTN_NEXT_SCREEN, 41);
+				btn.var = -1;
+				strcpy(btn.Name, "Driver 1");
+
+				PsxScreens[1].buttons[0].u = 5;
+				PsxScreens[1].buttons[3].d = 5;
+				PsxScreens[1].numButtons = 5;
+			}
+
+			PsxScreens[41].userFunctionNum = 25;		// D1CitySelectScreen
+			PsxScreens[42].userFunctionNum = 26;		// D1CarSelectScreen
+		}
 #endif
 		// for web demo content (or empty SCRS.BIN)
 		if (PsxScreens[0].userFunctionNum == 128)
@@ -3474,6 +3532,10 @@ int CityCutOffScreen(int bSetup)
 			LoadImage(&rect, (u_long*)(_frontend_buffer + currCity * 0x8000));
 			DrawSync(0);
 		}
+
+		// no picture for Driver 1
+		if (pCurrScreen->numButtons == 5 && pNewButton == &pCurrScreen->buttons[4])
+			bDrawExtra = 0;
 #endif
 		return 0;
 	}
@@ -3516,6 +3578,14 @@ int CityCutOffScreen(int bSetup)
 	else
 	{
 		currCity = pCurrButton->u & 3;
+		return 0;
+	}
+
+	bDrawExtra = (currCity < 4);
+
+	if (!bDrawExtra)
+	{
+		currCity = 0;
 		return 0;
 	}
 
@@ -4071,7 +4141,7 @@ int TimeOfDaySelectScreen(int bSetup)
 			{
 				btn.y += 32;
 				btn.s_y += 32;
-				btn.action = FE_MAKEVAR(BTN_NEXT_SCREEN, 14);
+				btn.action = FE_MAKEVAR(BTN_NEXT_SCREEN, gWantedD1City != -1 ? 42 : 14);
 			}
 			else
 			{
@@ -4134,6 +4204,71 @@ int TimeOfDaySelectScreen(int bSetup)
 
 	return 0;
 }
+
+#ifndef PSX
+// [A] Driver 1 cities
+int D1CitySelectScreen(int bSetup)
+{
+	static char* names[D1_NUM_LEVELS] = { "Miami", "San Francisco", "Los Angeles", "New York" };
+
+	if (bSetup)
+	{
+		wantedWeather = -1;
+		wantedTimeOfDay = -1;
+		gWantNight = 0;
+		gWantedD1City = -1;
+		bDrawExtra = 0;
+
+		iScreenSelect = SCREEN_NONE;
+		BuildButtonsVertical(D1_NUM_LEVELS, 167, 205);
+
+		for (int i = 0; i < D1_NUM_LEVELS; i++)
+		{
+			PSXBUTTON& btn = pCurrScreen->buttons[i];
+
+			strcpy(btn.Name, names[i]);
+			btn.var = FE_MAKEVAR(16, i);
+
+			if (!D1_IsAvailable(D1_FIRST_LEVEL + i))
+				btn.action = FE_MAKEVAR(BTN_DISABLED, 0);
+			else
+				btn.action = FE_MAKEVAR(BTN_NEXT_SCREEN, i == 2 ? 42 : 3);	// it's always night in Los Angeles
+		}
+	}
+
+	return 0;
+}
+
+// [A] player cars of Driver 1 city
+int D1CarSelectScreen(int bSetup)
+{
+	static char* names[D1_NUM_LEVELS][5] = {
+		{ "Dark blue sedan", "Red coupe", "Silver coupe", "Blue muscle car" },
+		{ "Silver sedan", "Taxi", "Pickup truck", "Beige sedan" },
+		{ "Lilac sedan", "Brown coupe", "Police car", "Cream coupe" },
+		{ "Red coupe", "Taxi", "Police car", "Blue sedan", "Black coupe" }
+	};
+
+	if (bSetup && gWantedD1City != -1)
+	{
+		int numCars = D1_NumPlayerCars(D1_FIRST_LEVEL + gWantedD1City);
+
+		iScreenSelect = SCREEN_NONE;
+		BuildButtonsVertical(numCars, 167, 205);
+
+		for (int i = 0; i < numCars; i++)
+		{
+			PSXBUTTON& btn = pCurrScreen->buttons[i];
+
+			strcpy(btn.Name, names[gWantedD1City][i]);
+			btn.var = FE_MAKEVAR(17, D1_FIRST_PLAYER_CAR + i);
+			btn.action = FE_MAKEVAR(BTN_START_GAME, 0);
+		}
+	}
+
+	return 0;
+}
+#endif
 
 int DemoScreen(int bSetup)
 {

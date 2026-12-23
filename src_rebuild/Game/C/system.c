@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <SDL.h>
 #endif // !PSX
+#include "d1level.h"
 #include "system.h"
 
 #include "platform.h"
@@ -117,7 +118,7 @@ void sys_tempfree()
 }
 #elif !defined(PSX)
 
-char g_allocatedMem[0x200000];			// 0x137400 (_ramsize). TODO: use real malloc  size: 870332
+char g_allocatedMem[0x800000];			// 0x137400 (_ramsize). TODO: use real malloc  size: 870332
 volatile char* mallocptr = g_allocatedMem;
 volatile char* malloctab = g_allocatedMem;
 
@@ -132,6 +133,12 @@ char* LevelNames[] = {
 	"HAVANA",
 	"VEGAS",
 	"RIO",
+
+	// [A] Driver 1
+	"MIAMI",
+	"FRISCO",
+	"LA",
+	"NEWYORK",
 };
 
 char* LevelFiles[] = {
@@ -139,9 +146,21 @@ char* LevelFiles[] = {
 	"LEVELS\\HAVANA.LEV",
 	"LEVELS\\VEGAS.LEV",
 	"LEVELS\\RIO.LEV",
+
+	// [A] Driver 1 (loaded by D1_LoadLevel)
+	"LEVELS\\MIAMI.LEV",
+	"LEVELS\\FRISCO.LEV",
+	"LEVELS\\LA.LEV",
+	"LEVELS\\NEWYORK.LEV",
 };
 
 char* LoadingScreenNames[] = {
+	"GFX\\LOADCHIC.TIM",
+	"GFX\\LOADHAVA.TIM",
+	"GFX\\LOADVEGA.TIM",
+	"GFX\\LOADRIO.TIM",
+
+	// [A] Driver 1 has no loading screens of this kind
 	"GFX\\LOADCHIC.TIM",
 	"GFX\\LOADHAVA.TIM",
 	"GFX\\LOADVEGA.TIM",
@@ -539,6 +558,17 @@ int loadsectorsPC(char* addr, int sector, int nsectors)
 	if (g_CurrentLevelFileName[0] == 0)
 		return 0;
 
+#ifndef PSX
+	// [A] Driver 1 level is converted in memory
+	if (IS_D1_LEVEL(lastcity))
+	{
+		D1_ReadSectors(addr, sector, nsectors);
+
+		ShowLoading();
+		return 1;
+	}
+#endif
+
 	strcpy(namebuffer, g_CurrentLevelFileName);
 	FS_FixPathSlashes(namebuffer);
 
@@ -880,6 +910,26 @@ void SetCityType(CITYTYPE type)
 
 	lastcity = GameLevel;
 	lasttype = type;
+
+#ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		citystart[GameLevel] = 0;
+
+		if (!D1_LoadLevel(GameLevel, citylumps[GameLevel]))
+		{
+#ifndef __EMSCRIPTEN__
+			char errPrint[512];
+			sprintf(errPrint, "Cannot load Driver 1 level '%s'\n", LevelFiles[GameLevel]);
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "ERROR", errPrint, NULL);
+#endif // !__EMSCRIPTEN__
+			exit(0);
+		}
+
+		strcpy(g_CurrentLevelFileName, LevelFiles[GameLevel]);
+		return;
+	}
+#endif
 
 #if USE_PC_FILESYSTEM
 	// PC code

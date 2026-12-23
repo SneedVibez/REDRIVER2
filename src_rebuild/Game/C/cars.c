@@ -1,5 +1,6 @@
 #include "driver2.h"
 #include "cars.h"
+#include "denting.h"
 #include "texture.h"
 #include "overmap.h"
 #include "draw.h"
@@ -90,7 +91,11 @@ MODEL* gCarCleanModelPtr[MAX_CAR_RESIDENT_MODELS];
 // model_id, texture_number, palette
 u_short civ_clut[8][32][6];
 
+#ifndef PSX
+#define MAX_CAR_POLYS	(300 * 2) * MAX_CAR_RESIDENT_MODELS	// [A] Driver 1 has bigger low detail models
+#else
 #define MAX_CAR_POLYS	(200 * 2) * MAX_CAR_RESIDENT_MODELS
+#endif
 
 int whichCP = 0;
 int baseSpecCP = 0;
@@ -479,13 +484,13 @@ void ComputeCarLightingLevels(CAR_DATA* cp, char detail)
 
 	if (gTimeOfDay == TIME_NIGHT)
 	{
-		lightsourcevector = night_vectors[GameLevel];
-		colour = night_colours[GameLevel];
+		lightsourcevector = night_vectors[D2_LEVEL(GameLevel)];
+		colour = night_colours[D2_LEVEL(GameLevel)];
 	}
 	else
 	{
-		lightsourcevector = day_vectors[GameLevel];
-		colour = day_colours[GameLevel];
+		lightsourcevector = day_vectors[D2_LEVEL(GameLevel)];
+		colour = day_colours[D2_LEVEL(GameLevel)];
 	}
 
 	InvertMatrix(&cp->hd.where, &scratchPadMat);
@@ -524,6 +529,12 @@ void ComputeCarLightingLevels(CAR_DATA* cp, char detail)
 		model = detail ? gCarCleanModelPtr[cp->ap.model] : gCarLowModelPtr[cp->ap.model];
 		num_norms = model->num_point_normals / 3;
 		norms = GET_MODEL_DATA(SVECTOR, model, point_normals);
+
+#ifndef PSX
+		// [A] light the dents
+		if (detail && GetDentedCarNormals(cp))
+			norms = GetDentedCarNormals(cp);
+#endif
 
 		ppads = gTempCarVertDump[cp->id];
 		count = num_norms;// +1;
@@ -1025,6 +1036,25 @@ MODEL* GetCarModel(char* src, char** dest, int KeepNormals)
 	return model;
 }
 
+#ifndef PSX
+// [A] Driver 1 has only four paint colours and traffic might pick the missing one
+static void D1_FillPalettes(u_short* cluts)
+{
+	int i;
+
+	if (!IS_D1_LEVEL(GameLevel))
+		return;
+
+	for (i = 1; i < 6; i++)
+	{
+		if (cluts[i] == 0)
+			cluts[i] = cluts[0];
+	}
+}
+#else
+#define D1_FillPalettes(cluts)
+#endif
+
 // [D] [T] [A]
 void buildNewCarFromModel(int index, int detail, char* polySrc, MODEL* model)
 {
@@ -1145,6 +1175,7 @@ void buildNewCarFromModel(int index, int detail, char* polySrc, MODEL* model)
 						clut = (carid - 1) * 6 * 32 + pgt3->texture_id * 6;
 
 						civ_clut[carid][pgt3->texture_id][0] = texture_cluts[pgt3->texture_set][pgt3->texture_id];
+						D1_FillPalettes(civ_clut[carid][pgt3->texture_id]);
 						
 						cp->vindices = M_INT_4R(pgt3->v0, pgt3->v1, pgt3->v2, 0);
 						cp->nindices = M_INT_4R(pgt3->n0, pgt3->n1, pgt3->n2, 0);
@@ -1165,6 +1196,7 @@ void buildNewCarFromModel(int index, int detail, char* polySrc, MODEL* model)
 						clut = (carid - 1) * 6 * 32 + pgt4->texture_id * 6;
 
 						civ_clut[carid][pgt4->texture_id][0] = texture_cluts[pgt4->texture_set][pgt4->texture_id];
+						D1_FillPalettes(civ_clut[carid][pgt4->texture_id]);
 
 						cp->vindices = M_INT_4R(pgt4->v0, pgt4->v1, pgt4->v2, 0);
 						cp->nindices = M_INT_4R(pgt4->n0, pgt4->n1, pgt4->n2, 0);

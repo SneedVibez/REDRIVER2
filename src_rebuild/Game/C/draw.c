@@ -184,9 +184,9 @@ void DrawSprites(PACKED_CELL_OBJECT** sprites, int numFound)
 
 	lightVec = (gTimeOfDay == TIME_NIGHT) ? night_vectors : day_vectors;
 
-	lightdd =	FIXEDH(camera_matrix.m[2][0] * lightVec[GameLevel].vx) +
-				FIXEDH(camera_matrix.m[2][1] * lightVec[GameLevel].vy) +
-				FIXEDH(camera_matrix.m[2][2] * lightVec[GameLevel].vz) + ONE * 3072;
+	lightdd =	FIXEDH(camera_matrix.m[2][0] * lightVec[D2_LEVEL(GameLevel)].vx) +
+				FIXEDH(camera_matrix.m[2][1] * lightVec[D2_LEVEL(GameLevel)].vy) +
+				FIXEDH(camera_matrix.m[2][2] * lightVec[D2_LEVEL(GameLevel)].vz) + ONE * 3072;
 
 	lightLevel = (lightdd >> 18) + 32 & 255;
 
@@ -1523,10 +1523,18 @@ void DrawMapPSX(int* comp_val)
 	PrintString(tempBuf, 10, 120);
 #endif
 
+	// [A] Driver 1 cities have no night textures so buildings get as dark as the roads.
+	// Textures of Los Angeles are dark already
+	const int ambient = combointensity;
+	const int objAmbient = (IS_D1_LEVEL(GameLevel) && GameLevel != D1_LEVEL_LA && gTimeOfDay == TIME_NIGHT) ? 0x2b2b2b : ambient;
+
+	combointensity = objAmbient;
 	SetupPlaneColours(combointensity);
 
 	if (drawData.anim_objs_found)
 		DrawAllAnimatingObjects((CELL_OBJECT**)anim_obj_buffer, drawData.anim_objs_found);
+
+	combointensity = ambient;
 
 	if (drawData.sprites_found)
 		DrawSprites((PACKED_CELL_OBJECT**)spriteList, drawData.sprites_found);
@@ -1535,7 +1543,11 @@ void DrawMapPSX(int* comp_val)
 		DrawTILES((PACKED_CELL_OBJECT**)model_tile_ptrs, drawData.tiles_found);
 
 	if (drawData.other_models_found)
+	{
+		combointensity = objAmbient;
 		DrawAllBuildings((CELL_OBJECT**)model_object_ptrs, drawData.other_models_found);
+		combointensity = ambient;
+	}
 
 	setupYet = 0;
 }

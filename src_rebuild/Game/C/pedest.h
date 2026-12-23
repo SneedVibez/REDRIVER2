@@ -3,7 +3,14 @@
 
 #define TANNER_COLLIDER_CARID (MAX_CARS)
 
-typedef struct SEATED_PEDESTRIANS* SEATEDPTR;
+typedef struct SEATED_PEDESTRIANS
+{
+	int x;
+	int z;
+	short rotation;
+	char index;
+	char pad;
+} *SEATEDPTR;
 
 extern SVECTOR tannerLookAngle;
 

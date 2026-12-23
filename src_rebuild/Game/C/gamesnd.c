@@ -23,6 +23,7 @@
 #include "sky.h"
 #include "debris.h"
 #include "felony.h"
+#include "d1level.h"
 
 typedef struct __othercarsound
 {
@@ -121,6 +122,7 @@ int xm_coptrackpos_d1[8] = {
 
 int* xm_coptrackpos;
 int gDriver1Music = 0;
+int gPlayingD1Music = 0;		// [A] this level has Driver 1 song
 
 SPEECH_QUEUE gSpeechQueue;
 static char cop_bank = 0;
@@ -189,6 +191,12 @@ int CarHasSiren(int index)
 			if (residentCarModels[SPECIAL_CAR_SLOT] == 10)
 				return M_SHRT_2(SOUND_BANK_SFX, 12);
 		}
+		else if (GameLevel >= 6)
+		{
+			// [A] police cars in LA and New York of Driver 1
+			if (residentCarModels[SPECIAL_CAR_SLOT] == 10)
+				return M_SHRT_2(SOUND_BANK_VOICES, 0);
+		}
 	}
 
 	return M_SHRT_2((residentCarModels[index] == 0) ? SOUND_BANK_VOICES : 0, 0);
@@ -204,7 +212,13 @@ int SpecialVehicleKludge(char vehicle2)
 		{ 17, 11, 15 }
 	};
 
-	return kludge_bank[GameLevel][vehicle2];
+	// [A] player cars of Driver 1 are the ordinary ones
+	static char d1_bank[4] = { 12, 10, 14, 8 };
+
+	if (IS_D1_LEVEL(GameLevel) && vehicle2 == 0)
+		return d1_bank[D2_LEVEL(GameLevel)];
+
+	return kludge_bank[D2_LEVEL(GameLevel)][vehicle2];
 }
 
 // [D] [T]
@@ -224,7 +238,7 @@ int ResidentModelsBodge(void)
 
 	j = residentCarModels[SPECIAL_CAR_SLOT];
 
-	if (gCurrentMissionNumber - 50U < 16 && j == 12)
+	if (gCurrentMissionNumber - 50U < 16 && j == 12 && !IS_D1_LEVEL(GameLevel))
 	{
 		return 5;
 	}
@@ -318,7 +332,7 @@ int MapCarIndexToBank(int index)
 	if (ret > 6)
 		ret -= 3;
 
-	return car_banks[GameLevel][ret];
+	return car_banks[D2_LEVEL(GameLevel)][ret];
 }
 
 static char cop_model = 0;
@@ -353,10 +367,14 @@ void LoadLevelSFX(int missionNum)
 	LoadBankFromLump(SOUND_BANK_SFX, SBK_ID_SFX);
 	LoadBankFromLump(SOUND_BANK_TANNER, SBK_ID_TANNER );
 
-	if (GameLevel & 2)
-		LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_SIREN_START + (GameLevel & 1) * 2);
+	// [A] the police of Driver 1 speaks English
+	static char d1_voices[4] = { 0, 2, 2, 0 };
+	int voices = IS_D1_LEVEL(GameLevel) ? d1_voices[D2_LEVEL(GameLevel)] : GameLevel;
+
+	if (voices & 2)
+		LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_SIREN_START + (voices & 1) * 2);
 	else
-		LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_SIREN_START + (GameLevel & 3));
+		LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_SIREN_START + (voices & 3));
 
 	// Load cop voices except those missions
 	if (missionNum - 1U > 3 && missionNum != 6 && missionNum != 7 &&
@@ -369,15 +387,15 @@ void LoadLevelSFX(int missionNum)
 	{
 		// first bank - directions
 		// second bank - 
-		if (GameLevel & 2)
+		if (voices & 2)
 		{
-			LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_PHRASES_START + (GameLevel & 1) * 8 + (GameLevel & 1) * 2);
-			LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_PHRASES_START + (GameLevel & 1) * 10 + cop_bank);
+			LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_PHRASES_START + (voices & 1) * 8 + (voices & 1) * 2);
+			LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_PHRASES_START + (voices & 1) * 10 + cop_bank);
 		}
 		else
 		{
-			LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_PHRASES_START + (GameLevel & 3) * 4 + (GameLevel & 3));
-			LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_PHRASES_START + (GameLevel & 3) * 5 + cop_bank);
+			LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_PHRASES_START + (voices & 3) * 4 + (voices & 3));
+			LoadBankFromLump(SOUND_BANK_VOICES, SBK_COP_PHRASES_START + (voices & 3) * 5 + cop_bank);
 		}
 	}
 
@@ -386,13 +404,13 @@ void LoadLevelSFX(int missionNum)
 	// load ambient effects
 	if (NumPlayers < 2 || NoPlayerControl != 0)
 	{
-		if (GameLevel == 0)
+		if (D2_LEVEL(GameLevel) == 0)
 			LoadBankFromLump(SOUND_BANK_ENVIRONMENT, SBK_CITY_EFFECTS_START + city_night_fx);
-		else if (GameLevel == 1)
+		else if (D2_LEVEL(GameLevel) == 1)
 			LoadBankFromLump(SOUND_BANK_ENVIRONMENT, SBK_CITY_EFFECTS_START + city_night_fx + 2);
-		else if (GameLevel == 2)
+		else if (D2_LEVEL(GameLevel) == 2)
 			LoadBankFromLump(SOUND_BANK_ENVIRONMENT, SBK_CITY_EFFECTS_START + city_night_fx + 4);
-		else if (GameLevel == 3)
+		else if (D2_LEVEL(GameLevel) == 3)
 			LoadBankFromLump(SOUND_BANK_ENVIRONMENT, SBK_CITY_EFFECTS_START + city_night_fx + 6);
 	}
 
@@ -494,9 +512,9 @@ void LoadLevelSFX(int missionNum)
 		LoadBankFromLump(SOUND_BANK_MISSION, index);
 
 	// special siren bank
-	if (GameLevel == 0 || GameLevel == 3)
+	if (D2_LEVEL(GameLevel) == 0 || D2_LEVEL(GameLevel) == 3)
 		LoadBankFromLump(SOUND_BANK_SFX, SBK_ID_SPECIAL_SIREN1);
-	else if (GameLevel == 2)
+	else if (D2_LEVEL(GameLevel) == 2)
 		LoadBankFromLump(SOUND_BANK_SFX, SBK_ID_SPECIAL_SIREN2);
 
 	// [A] padding?
@@ -622,12 +640,18 @@ void StartGameSounds(void)
 	InitEnvSnd(MAX_LEVEL_ENVSOUNDS);
 	
 	if (NumPlayers < 2 || NoPlayerControl != 0)
-		AddEnvSounds(GameLevel, gTimeOfDay);
+	{
+		if (!IS_D1_LEVEL(GameLevel))
+			AddEnvSounds(GameLevel, gTimeOfDay);
+	}
 
 	InitDopplerSFX();
 	InitSkidding();
 
-	AddTunnels(GameLevel);
+	if (!IS_D1_LEVEL(GameLevel))
+		AddTunnels(GameLevel);
+	else
+		InitTunnels(0);		// [A] forget those of the previous city
 
 	first_offence = 1;
 
@@ -1742,6 +1766,16 @@ void SoundTasks(void)
 	}
 }
 
+// [A] music file is either in Driver 2 or in Driver 1 folder
+static int LoadMusicSeg(char* name, char* addr, int offset, int size, int d1Folder)
+{
+#ifndef PSX
+	if (d1Folder)
+		return D1_LoadFileSeg(name, addr, offset, size) == size;
+#endif
+	return LoadfileSeg(name, addr, offset, size);
+}
+
 // [D] [T]
 void InitMusic(int musicnum)
 {
@@ -1753,24 +1787,37 @@ void InitMusic(int musicnum)
 	char* name;
 	char* addr;
 	int musicpos[3];
+	int d1City = 0;
 
-	
 	char* musicname = "SOUND\\MUSIC.BIN";
 
 #ifndef PSX
 	char* d1musicName = "SOUND\\D1MUSIC.BIN";
+	if (IS_D1_LEVEL(GameLevel) && D1_LoadFileSeg(musicname, (char*)musicpos, 0, sizeof(musicpos)) == sizeof(musicpos))
+	{
+		// Driver 1 city plays its own song
+		d1City = 1;
+		name = musicname;
+		musicnum = D1_GetMusic(GameLevel, gTimeOfDay == TIME_DUSK || gTimeOfDay == TIME_NIGHT);
+		xm_coptrackpos = xm_coptrackpos_d1;
+		gPlayingD1Music = 1;
+	}
 	// search for Driver 1 music file
-	if (gDriver1Music && FileExists(d1musicName))
+	else if (gDriver1Music && FileExists(d1musicName))
 	{
 		name = d1musicName;
 		xm_coptrackpos = xm_coptrackpos_d1;
+		gPlayingD1Music = 1;
 	}
 	else
 #endif
 	{
 		name = musicname;
 		xm_coptrackpos = xm_coptrackpos_d2;
-		gDriver1Music = 0;
+		gPlayingD1Music = 0;
+
+		if (!IS_D1_LEVEL(GameLevel))
+			gDriver1Music = 0;
 	}
 
 	copmusic = 0;
@@ -1778,7 +1825,9 @@ void InitMusic(int musicnum)
 	AllocateReverb(3, 16384);
 
 	current_music_id = musicnum;
-	LoadfileSeg(name, (char*)musicpos, musicnum * 8, sizeof(musicpos));
+	LoadMusicSeg(name, (char*)musicpos, musicnum * 8, sizeof(musicpos), d1City);
+
+	printInfo("Music: %s%s, song %d at %d\n", d1City ? "Driver 1 " : "", name, musicnum, musicpos[0]);
 
 	D_MALLOC_BEGIN()
 
@@ -1793,10 +1842,10 @@ void InitMusic(int musicnum)
 		sample_pt = D_TEMPALLOC(sample_len);
 
 #if USE_CRT_MALLOC
-		LoadfileSeg(name, music_pt, musicpos[0], music_len);
-		LoadfileSeg(name, sample_pt, musicpos[0] + music_len, sample_len);
+		LoadMusicSeg(name, music_pt, musicpos[0], music_len, d1City);
+		LoadMusicSeg(name, sample_pt, musicpos[0] + music_len, sample_len, d1City);
 #else
-		LoadfileSeg(name, music_pt, musicpos[0], music_len + sample_len);
+		LoadMusicSeg(name, music_pt, musicpos[0], music_len + sample_len, d1City);
 #endif
 	}
 

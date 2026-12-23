@@ -1,5 +1,6 @@
 #include "driver2.h"
 #include "glaunch.h"
+#include "d1level.h"
 
 #include "system.h"
 #include "main.h"
@@ -178,7 +179,7 @@ void State_GameStart(void* param)
 			else
 				gCurrentMissionNumber = 58;
 
-			gCurrentMissionNumber += GameLevel * 2 + gWantNight + gSubGameNumber * 440;
+			gCurrentMissionNumber += D2_LEVEL(GameLevel) * 2 + gWantNight + gSubGameNumber * 440;
 
 			SetState(STATE_GAMELAUNCH);
 		
@@ -195,12 +196,12 @@ void State_GameStart(void* param)
 
 			break;
 		case GAME_PURSUIT:
-			gCurrentMissionNumber = 70 + GameLevel * 8 + gWantNight * 4 + gSubGameNumber;
+			gCurrentMissionNumber = 70 + D2_LEVEL(GameLevel) * 8 + gWantNight * 4 + gSubGameNumber;
 			SetState(STATE_GAMELAUNCH);
 
 			break;
 		case GAME_GETAWAY:
-			gCurrentMissionNumber = 102 + GameLevel * 8 + gWantNight * 4 + gSubGameNumber;
+			gCurrentMissionNumber = 102 + D2_LEVEL(GameLevel) * 8 + gWantNight * 4 + gSubGameNumber;
 			SetState(STATE_GAMELAUNCH);
 
 			break;
@@ -210,7 +211,7 @@ void State_GameStart(void* param)
 			else
 				gCurrentMissionNumber = 164;
 
-			gCurrentMissionNumber += GameLevel * 8 + gWantNight * 4 + gSubGameNumber;
+			gCurrentMissionNumber += D2_LEVEL(GameLevel) * 8 + gWantNight * 4 + gSubGameNumber;
 			SetState(STATE_GAMELAUNCH);
 		
 			break;
@@ -220,12 +221,12 @@ void State_GameStart(void* param)
 			else
 				gCurrentMissionNumber = 228;
 
-			gCurrentMissionNumber += GameLevel * 8 + gWantNight * 4 + gSubGameNumber;
+			gCurrentMissionNumber += D2_LEVEL(GameLevel) * 8 + gWantNight * 4 + gSubGameNumber;
 			SetState(STATE_GAMELAUNCH);
 
 			break;
 		case GAME_TRAILBLAZER:
-			gCurrentMissionNumber = 260 + GameLevel * 8 + gWantNight * 4 + gSubGameNumber;
+			gCurrentMissionNumber = 260 + D2_LEVEL(GameLevel) * 8 + gWantNight * 4 + gSubGameNumber;
 			SetState(STATE_GAMELAUNCH);
 
 			break;
@@ -237,7 +238,7 @@ void State_GameStart(void* param)
 			else
 				gCurrentMissionNumber = 324;
 
-			gCurrentMissionNumber += GameLevel * 8 + gWantNight * 4 + gSubGameNumber;
+			gCurrentMissionNumber += D2_LEVEL(GameLevel) * 8 + gWantNight * 4 + gSubGameNumber;
 
 			SetState(STATE_GAMELAUNCH);
 			break;
@@ -251,12 +252,12 @@ void State_GameStart(void* param)
 
 			break;
 		case GAME_COPSANDROBBERS:
-			gCurrentMissionNumber = 420 + GameLevel * 8 + gWantNight * 4 + gSubGameNumber;
+			gCurrentMissionNumber = 420 + D2_LEVEL(GameLevel) * 8 + gWantNight * 4 + gSubGameNumber;
 			SetState(STATE_GAMELAUNCH);
 
 			break;
 		case GAME_CAPTURETHEFLAG:
-			gCurrentMissionNumber = 352 + GameLevel * 8 + gSubGameNumber;
+			gCurrentMissionNumber = 352 + D2_LEVEL(GameLevel) * 8 + gSubGameNumber;
 			SetState(STATE_GAMELAUNCH);
 
 			break;
@@ -318,6 +319,9 @@ void ReInitFrontend(int returnToMain)
 
 	wantedCar[1] = -1;
 	wantedCar[0] = -1;
+
+	// [A] menus know nothing about Driver 1 levels
+	GameLevel = D2_LEVEL(GameLevel);
 
 	wantedWeather = -1;
 	wantedTimeOfDay = -1;

@@ -1,7 +1,7 @@
 #ifndef TEXTURE_H
 #define TEXTURE_H
 
-extern char carTpages[4][8];
+extern char carTpages[8][8];
 extern char* texturename_buffer;
 extern char* palette_lump;
 
@@ -27,7 +27,7 @@ extern short specialSlot;
 extern int slotsused;
 extern int nperms;
 extern int NoTextureMemory;
-extern char specTpages[4][12];
+extern char specTpages[8][12];
 
 extern void ProcessPalletLump(char *lump_ptr, int lump_size); // 0x00019F44
 extern void load_civ_palettes(RECT16 *cluts); // 0x0001A094

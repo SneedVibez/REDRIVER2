@@ -1,4 +1,5 @@
 #include "driver2.h"
+#include "d1level.h"
 #include "sky.h"
 #include "system.h"
 #include "mission.h"
@@ -117,6 +118,104 @@ UV skytexuv[28] = { 0 };
 short skyclut[28];
 short skytpage[28];
 
+#ifndef PSX
+// [A] Driver 1 sky: 12 bitmaps of 64x42 pixels, sky dome model consists of 4 parts with 12 polygons each
+static u_char d1SkyTextures[48] = {
+	0, 2, 6, 10, 1, 5, 9, 4, 8, 11, 7, 3,
+	2, 11, 7, 3, 6, 10, 8, 4, 0, 1, 5, 9,
+	9, 0, 4, 8, 5, 1, 10, 6, 2, 3, 7, 11,
+	0, 4, 8, 3, 9, 5, 1, 7, 11, 2, 6, 10
+};
+
+// colors behind the sky for each set of bitmaps
+static u_char d1SkyColors[13][3] = {
+	{ 13, 99, 171 }, { 176, 160, 160 },
+	{ 14, 22, 25 }, { 47, 45, 45 },							// Los Angeles: clear, rain
+	{ 42, 101, 146 }, { 8, 10, 13 }, { 124, 112, 90 },		// Miami: day, night, rain
+	{ 147, 171, 188 }, { 35, 28, 35 }, { 160, 145, 140 },	// New York
+	{ 90, 120, 200 }, { 5, 13, 36 }, { 100, 100, 80 }		// San Francisco
+};
+
+static int d1SkySet = 0;
+
+static void LoadSkyD1(void)
+{
+	static const int firstSet[4] = { 4, 10, 2, 7 };
+	int offsets[13];
+	RECT16 rect;
+	int i, j, x, y;
+
+	d1SkySet = firstSet[D2_LEVEL(GameLevel)];
+
+	if (GameLevel == 6)	// only one time of day
+	{
+		if (gWeather != 0)
+			d1SkySet++;
+	}
+	else if (gWeather != 0)
+		d1SkySet += 2;
+	else if (gTimeOfDay == TIME_NIGHT)
+		d1SkySet++;
+
+	if (D1_LoadFileSeg("DATA\\SKY.BIN", (char*)offsets, d1SkySet * 48, sizeof(offsets)) != sizeof(offsets))
+		return;
+
+	char* data = (char*)_primTab1;
+	u_char* buffer = (u_char*)_primTab1 + 0x20000;
+
+	if (offsets[12] - offsets[0] > 0x20000)
+		return;
+
+	D1_LoadFileSeg("DATA\\SKY.BIN", data, offsets[0], offsets[12] - offsets[0]);
+
+	for (i = 0; i < 12; i++)
+	{
+		const int width = 64, height = 42;
+
+		u_char* pal = (u_char*)data + offsets[i] - offsets[0] + 54;	// bitmap headers
+		u_char* pixels = pal + 16 * 4;
+		u_short* clut = (u_short*)buffer;
+
+		for (j = 0; j < 16; j++, pal += 4)
+			clut[j] = (pal[0] >> 3) << 10 | (pal[1] >> 3) << 5 | (pal[2] >> 3) | 0x8000;
+
+		setRECT(&rect, 384 + (i & 3) * 16, i >> 2, 16, 1);
+		LoadImage(&rect, (u_long*)clut);
+		DrawSync(0);
+		skyclut[i] = GetClut(rect.x, rect.y);
+
+		// flip it and swap the pixels
+		for (y = 0; y < height; y++)
+		{
+			for (x = 0; x < width / 2; x++)
+			{
+				u_char p = pixels[(height - 1 - y) * width / 2 + x];
+				buffer[y * width / 2 + x] = p >> 4 | p << 4;
+			}
+		}
+
+		setRECT(&rect, 320 + (i & 3) * 16, (i >> 2) * height, 16, height);
+		LoadImage(&rect, (u_long*)buffer);
+		DrawSync(0);
+
+		skytpage[i] = GetTPage(0, 0, 320, 0);
+
+		skytexuv[i].u0 = skytexuv[i].u2 = (i & 3) * 64;
+		skytexuv[i].u1 = skytexuv[i].u3 = (i & 3) * 64 + 63;
+		skytexuv[i].v0 = skytexuv[i].v1 = (i >> 2) * height;
+		skytexuv[i].v2 = skytexuv[i].v3 = (i >> 2) * height + height - 1;
+	}
+}
+
+static void DrawSkyBackgroundD1(RGB16* skycolor)
+{
+	// the screen is cleared with this color
+	current->draw.r0 = d1SkyColors[d1SkySet][0] * skycolor->r >> 7;
+	current->draw.g0 = d1SkyColors[d1SkySet][1] * skycolor->g >> 7;
+	current->draw.b0 = d1SkyColors[d1SkySet][2] * skycolor->b >> 7;
+}
+#endif
+
 // [D] [T]
 void LoadSky(void)
 {
@@ -132,6 +231,14 @@ void LoadSky(void)
 
 	int u,v,x,y,ry;
 	int tp_x, clut_x, i;
+
+#ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		LoadSkyD1();
+		return;
+	}
+#endif
 
 	i = 0;
 	y = 0;
@@ -503,6 +610,12 @@ void DrawLensFlare(void)
 
 	source = sun_source;
 
+#ifndef PSX
+	// [A] there is no moon in Driver 1
+	if (IS_D1_LEVEL(GameLevel) && gTimeOfDay == TIME_NIGHT)
+		return;
+#endif
+
 	if (gWeather - 1U <= 1 || (M_BIT(gTimeOfDay) & (M_BIT(TIME_DAWN) | M_BIT(TIME_DUSK))))
 		return;
 	
@@ -548,11 +661,11 @@ void DrawLensFlare(void)
 
 	if (gTimeOfDay == TIME_NIGHT)
 	{
-		gte_ldv0(&moon_position[GameLevel]);
+		gte_ldv0(&moon_position[D2_LEVEL(GameLevel)]);
 	}
 	else
 	{
-		gte_ldv0(&sun_position[GameLevel]);
+		gte_ldv0(&sun_position[D2_LEVEL(GameLevel)]);
 	}
 
 	gte_rtps();
@@ -577,7 +690,7 @@ void DrawLensFlare(void)
 			col.b = 64;
 			col.g = 64;
 			
-			gte_ldv0(&moon_shadow_position[GameLevel]);
+			gte_ldv0(&moon_shadow_position[D2_LEVEL(GameLevel)]);
 			gte_rtps();
 			gte_stsxy(&sun_pers_conv_position);
 
@@ -903,7 +1016,7 @@ void PlotHorizonMDL(MODEL* model, int horizontaboffset, RGB16* skycolor)
 		gte_rtpt();
 		gte_stsxy3(dv, dv+1, dv+2);
 
-		if(count == 15)
+		if(count == 15 || count == 14)	// [A] Driver 1 sky has 20 vertices
 			gte_stszotz(&z);
 
 #if USE_PGXP
@@ -914,7 +1027,7 @@ void PlotHorizonMDL(MODEL* model, int horizontaboffset, RGB16* skycolor)
 		dv += 3;
 		verts += 3;
 		count -= 3;
-	} while (count);
+	} while (count > 0);
 
 #if USE_PGXP
 	PGXP_SetZOffsetScale(0.0f, 1.0f);
@@ -933,6 +1046,22 @@ void PlotHorizonMDL(MODEL* model, int horizontaboffset, RGB16* skycolor)
 		
 		// draw sky
 		count = model->num_polys;
+
+#ifndef PSX
+		if (IS_D1_LEVEL(GameLevel))
+		{
+			horizonTex = &d1SkyTextures[horizontaboffset];
+
+			do
+			{
+				PlotSkyPoly((POLYFT4*)polys, *horizonTex++, red, green, blue);
+				polys += polySize;
+			} while (--count);
+
+			return;
+		}
+#endif
+
 		do
 		{
 			PlotSkyPoly((POLYFT4*)polys, *horizonTex++, red, green, blue);
@@ -960,29 +1089,43 @@ void DrawSkyDome(void)
 
 	calc_sky_brightness(&skycolor);
 
-	skyOfs.vy = sky_y_offset[GameLevel];
+	skyOfs.vy = IS_D1_LEVEL(GameLevel) ? 0 : sky_y_offset[D2_LEVEL(GameLevel)];
 	gte_SetRotMatrix(&inv_camera_matrix);
 	gte_SetTransVector(&skyOfs);
+
+#ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		if (gWeather == WEATHER_RAIN)
+			skycolor.r = skycolor.g = skycolor.b = 60;
+
+		for (int i = 0; i < 4; i++)
+			PlotHorizonMDL(modelpointers[i], i * 12, &skycolor);
+
+		DrawSkyBackgroundD1(&skycolor);
+		return;
+	}
+#endif
 
 #ifdef PSX
 	// FIXME: use frustrum angle instead?
 	if (((camera_angle.vy - 1450U) & 4095) > 2250)
-		PlotHorizonMDL(modelpointers[0], HorizonLookup[GameLevel][0], &skycolor);
+		PlotHorizonMDL(modelpointers[0], HorizonLookup[D2_LEVEL(GameLevel)][0], &skycolor);
 
 	if (((camera_angle.vy - 651U) & 4095) < 1799)
-		PlotHorizonMDL(modelpointers[2], HorizonLookup[GameLevel][1], &skycolor);
+		PlotHorizonMDL(modelpointers[2], HorizonLookup[D2_LEVEL(GameLevel)][1], &skycolor);
 
 	if (((camera_angle.vy - 1701U) & 4095) < 1749)
-		PlotHorizonMDL(modelpointers[3], HorizonLookup[GameLevel][2], &skycolor);
+		PlotHorizonMDL(modelpointers[3], HorizonLookup[D2_LEVEL(GameLevel)][2], &skycolor);
 
 	if (((camera_angle.vy - 400U) & 4095) > 2300)
-		PlotHorizonMDL(modelpointers[1], HorizonLookup[GameLevel][3], &skycolor);
+		PlotHorizonMDL(modelpointers[1], HorizonLookup[D2_LEVEL(GameLevel)][3], &skycolor);
 #else
 	// draw full sky - no need in frustrum culling
-	PlotHorizonMDL(modelpointers[0], HorizonLookup[GameLevel][0], &skycolor);
-	PlotHorizonMDL(modelpointers[2], HorizonLookup[GameLevel][1], &skycolor);
-	PlotHorizonMDL(modelpointers[3], HorizonLookup[GameLevel][2], &skycolor);
-	PlotHorizonMDL(modelpointers[1], HorizonLookup[GameLevel][3], &skycolor);
+	PlotHorizonMDL(modelpointers[0], HorizonLookup[D2_LEVEL(GameLevel)][0], &skycolor);
+	PlotHorizonMDL(modelpointers[2], HorizonLookup[D2_LEVEL(GameLevel)][1], &skycolor);
+	PlotHorizonMDL(modelpointers[3], HorizonLookup[D2_LEVEL(GameLevel)][2], &skycolor);
+	PlotHorizonMDL(modelpointers[1], HorizonLookup[D2_LEVEL(GameLevel)][3], &skycolor);
 #endif
 
 }

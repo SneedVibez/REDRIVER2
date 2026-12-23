@@ -2723,9 +2723,9 @@ void Setup_Debris(VECTOR *ipos, VECTOR *ispeed, int num_debris, int type)
 			seed = rand();
 			
 			mydebris->step = seed;
-			mydebris->rgb.r = debris_colour[GameLevel][col].r;
-			mydebris->rgb.g = debris_colour[GameLevel][col].g;
-			mydebris->rgb.b = debris_colour[GameLevel][col].b;
+			mydebris->rgb.r = debris_colour[D2_LEVEL(GameLevel)][col].r;
+			mydebris->rgb.g = debris_colour[D2_LEVEL(GameLevel)][col].g;
+			mydebris->rgb.b = debris_colour[D2_LEVEL(GameLevel)][col].b;
 
 			if (gTimeOfDay == TIME_NIGHT)
 			{

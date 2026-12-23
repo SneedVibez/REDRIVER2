@@ -7,6 +7,7 @@
 #include "gamesnd.h"
 #include "glaunch.h"
 #include "mission.h"
+#include "denting.h"
 #include "felony.h"
 #include "wheelforces.h"
 #include "handling.h"
@@ -459,7 +460,17 @@ int DamageCar3D(CAR_DATA *cp, LONGVECTOR4* delta, int strikeVel, CAR_DATA *pOthe
 	// if cop cars colliding with themselves, only apply fake damage
 	fakeDamage = (cp->controlType == CONTROL_TYPE_PURSUER_AI && pOtherCar->controlType == CONTROL_TYPE_PURSUER_AI);
 
+#ifndef PSX
+	short damageBefore[6];
+	memcpy(damageBefore, cp->ap.damage, sizeof(damageBefore));
+#endif
+
 	ApplyDamage(cp, region, value, fakeDamage);
+
+#ifndef PSX
+	// [A]
+	AddCarDent(cp, door, FIXEDH(cp->hd.where.m[0][1] * (*delta)[0] + cp->hd.where.m[1][1] * (*delta)[1] + cp->hd.where.m[2][1] * (*delta)[2]), nose, damageBefore);
+#endif
 
 	player_id = GetPlayerId(cp);
 
@@ -540,7 +551,18 @@ void DamageCar(CAR_DATA *cp, CDATA2D *cd, CRET2D *collisionResult, int strikeVel
 				value >>= 1;
 		}
 
+#ifndef PSX
+		short damageBefore[6];
+		memcpy(damageBefore, cp->ap.damage, sizeof(damageBefore));
+#endif
+
 		ApplyDamage(cp, region, value, 0);
+
+#ifndef PSX
+		// [A]
+		AddCarDent(cp, door, 0, nose, damageBefore);
+#endif
+
 		CollisionSound(player_id, cp, impact, 0);
 	}
 }

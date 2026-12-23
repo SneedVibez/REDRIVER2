@@ -1,5 +1,6 @@
 #include "driver2.h"
 #include "replays.h"
+#include "d1level.h"
 #include "map.h"
 #include "spool.h"
 #include "system.h"
@@ -197,9 +198,18 @@ int LoadReplayFromBuffer(char *buffer)
 	if (header->magic != DRIVER2_REPLAY_MAGIC)
 		return 0;
 
+#ifndef PSX
+	// [A] that Driver 1 city might be not installed
+	if (IS_D1_LEVEL(header->GameLevel) && !D1_IsAvailable(header->GameLevel))
+		return 0;
+#endif
+
 	ReplayStart = replayptr = (char*)_replay_buffer;
 
 	GameLevel = header->GameLevel;
+#ifndef PSX
+	gWantedD1City = IS_D1_LEVEL(GameLevel) ? GameLevel - D1_FIRST_LEVEL : -1;
+#endif
 	GameType = (GAMETYPE)header->GameType;
 
 	gCurrentMissionNumber = header->MissionNumber;

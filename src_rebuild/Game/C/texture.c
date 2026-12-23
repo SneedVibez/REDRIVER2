@@ -32,7 +32,7 @@ SXYPAIR tpagepos[20] =
 	{ -1, -1 }
 };
 
-char specTpages[4][12] = {
+char specTpages[8][12] = {
 	{
 		54, 55, 
 		66, 67, 
@@ -64,10 +64,37 @@ char specTpages[4][12] = {
 		75, 76, 
 		69, 70, 
 		71, 72 
+	},
+
+	// [A] Driver 1: Miami, San Francisco, Los Angeles, New York
+	{
+		27, 53,
+		76, 75,
+		80, 79,
+		78, 77
+	},
+	{
+		62, 61,
+		64, 63,
+		4, 3,
+		66, 65
+	},
+	{
+		68, 67,
+		4, 3,
+		70, 69,
+		72, 71
+	},
+	{
+		71, 70,
+		7, 3,
+		67, 66,
+		69, 68,
+		73, 72
 	}
 };
 
-char carTpages[4][8] = {
+char carTpages[8][8] = {
 	{ 
 		01, 58, 65, 62, 50, 63,
 		54, 55
@@ -83,6 +110,24 @@ char carTpages[4][8] = {
 	{ 
 		55, 59, 57, 68, 58, 60,
 		66, 67
+	},
+
+	// [A] Driver 1. First one is not used
+	{
+		-1, 3, 4, -1, -1, -1,
+		27, 53
+	},
+	{
+		-1, 67, 68, -1, -1, -1,
+		62, 61
+	},
+	{
+		-1, 5, 6, -1, -1, -1,
+		68, 67
+	},
+	{
+		-1, 4, 5, -1, -1, -1,
+		71, 70
 	}
 };
 
@@ -288,7 +333,9 @@ int LoadTPageAndCluts(RECT16 *tpage, RECT16 *cluts, int tpage2send, char *tpagea
 		LoadImage(cluts, (u_long*)tpageaddress);
 		tpageaddress += 32;
 
-		texture_cluts[tpage2send][i] = GetClut(cluts->x, cluts->y);
+		// [A] pages of Driver 1 cars have 33 textures, the last one is not used
+		if (i < 32)
+			texture_cluts[tpage2send][i] = GetClut(cluts->x, cluts->y);
 		
 		IncrementClutNum(cluts);
 	}
@@ -514,6 +561,7 @@ void LoadPermanentTPages(int *sector)
 	fontclutpos = clutpos;
 	
 	IncrementClutNum(&clutpos);
+	memset((u_char*)civ_clut, 0, sizeof(civ_clut));	// [A] don't use colours of the previous city
 	ProcessPalletLump(palette_lump, 0);
 
 	load_civ_palettes(&clutpos);
@@ -671,12 +719,36 @@ void GetTextureDetails(char *name, TEXTURE_DETAILS *info, int defaultToSea)
 		}
 	}
 
+#ifndef PSX
+	// [A] the same textures have other names in Driver 1
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		static const char* names[][2] = {
+			{ "COPLIGHT", "SUN2" },
+			{ "LIGHT", "SUN2" },
+			{ "LENSFLR", "SUN2" },
+			{ "FLARE", "FLARE1" },
+			{ "SPLASH", "SPLASH0" },
+			{ "SEA", "LASEA" },
+		};
+
+		for (i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
+		{
+			if (!strcmp(name, names[i][0]))
+			{
+				GetTextureDetails((char*)names[i][1], info, defaultToSea);
+				return;
+			}
+		}
+	}
+#endif
+
 	info->tpageid = 0;
 	info->clutid = 0;
 	info->texture_number = 0;
 	info->texture_page = 0;
 	if (defaultToSea)
-		GetTextureDetails("SEA", info);	// weird but ok, ok...
+		GetTextureDetails("SEA", info, 0);	// weird but ok, ok... [A] some Driver 1 cities don't have it
 }
 
 

@@ -156,23 +156,23 @@ int OnScoreTable(SCORE_ENTRY **tablept)
 	switch (GameType)
 	{
 	case GAME_GETAWAY:
-		table = ScoreTables.GetawayTable[GameLevel][gSubGameNumber];
+		table = ScoreTables.GetawayTable[D2_LEVEL(GameLevel)][gSubGameNumber];
 		position = CheckGetawayPlacing(table);
 		break;
 	case GAME_GATERACE:
-		table = ScoreTables.GateRaceTable[GameLevel][gSubGameNumber];
+		table = ScoreTables.GateRaceTable[D2_LEVEL(GameLevel)][gSubGameNumber];
 		position = CheckTrailblazerPlacing(table);
 		break;
 	case GAME_CHECKPOINT:
-		table = ScoreTables.CheckpointTable[GameLevel][gSubGameNumber];
+		table = ScoreTables.CheckpointTable[D2_LEVEL(GameLevel)][gSubGameNumber];
 		position = CheckCheckpointPlacing(table);
 		break;
 	case GAME_TRAILBLAZER:
-		table = ScoreTables.TrailblazerTable[GameLevel][gSubGameNumber];
+		table = ScoreTables.TrailblazerTable[D2_LEVEL(GameLevel)][gSubGameNumber];
 		position = CheckTrailblazerPlacing(table);
 		break;
 	case GAME_SURVIVAL:
-		table = ScoreTables.SurvivalTable[GameLevel][gSubGameNumber];
+		table = ScoreTables.SurvivalTable[D2_LEVEL(GameLevel)][gSubGameNumber];
 		position = CheckSurvivalPlacing(table);
 		break;
 	default:

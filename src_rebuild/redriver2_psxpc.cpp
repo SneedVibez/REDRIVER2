@@ -11,6 +11,7 @@
 #include "C/gamesnd.h"
 #include "C/camera.h"
 #include "C/cars.h"
+#include "C/denting.h"
 #include "C/civ_ai.h"
 #include "C/mission.h"
 #include "C/cutscene.h"
@@ -577,6 +578,7 @@ int main(int argc, char** argv)
 #ifdef DYNAMIC_LIGHTING
 		ini_sget(config, "game", "dynamicLights", "%d", &gEnableDlights);
 #endif
+		ini_sget(config, "game", "improvedDamage", "%d", &gImprovedDamage);
 		ini_sget(config, "game", "disableChicagoBridges", "%d", &gDisableChicagoBridges);
 		ini_sget(config, "game", "fieldOfView", "%d", &newScrZ);
 		ini_sget(config, "game", "freeCamera", "%d", &enableFreecamera);

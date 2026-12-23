@@ -1,5 +1,6 @@
 #include "driver2.h"
 #include "map.h"
+#include "d1level.h"
 #include "system.h"
 #include "spool.h"
 #include "convert.h"
@@ -460,13 +461,25 @@ void GetVisSetAtPosition(VECTOR *pos, char *tgt, int *ccx, int *ccz)
 	cx = (pos->vx + units_across_halved) / MAP_CELL_SIZE;
 	cz = (pos->vz + units_down_halved) / MAP_CELL_SIZE;
 
-	if (*ccx == cx && *ccz == cz)
+	// [A] other city might have the same cell
+	static int lastLevel = -1;
+
+	if (*ccx == cx && *ccz == cz && lastLevel == GameLevel)
 	{
 		return;
 	}
 
+	lastLevel = GameLevel;
 	*ccx = cx;
 	*ccz = cz;
+
+#ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		D1_GetVisSet(cx, cz, tgt);
+		return;
+	}
+#endif
 
 	rx = cx / MAP_REGION_SIZE;
 	rz = cz / MAP_REGION_SIZE;

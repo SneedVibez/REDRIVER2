@@ -120,18 +120,184 @@ ANIMATED_OBJECT Lev3AnimObjects[4] =
 	{ 3, 0, "MLIGHT01", 0 }
 };
 
+#ifndef PSX
+// [A] Driver 1 cities. Each group of traffic lights uses own model there
+ANIMATED_OBJECT D1Lev0AnimObjects[] =
+{
+	{ 0, 0, "TLIGHT01", 0 },
+	{ 1, 0, "TLIGHT02", 0 },
+	{ 1, 0, "TLIGHT03", 0 },
+	{ 1, 0, "TLIGHT04", 0 },
+	{ 1, 0, "TLIGHT05", 0 },
+	{ 1, 0, "TLIGHT06", 0 },
+	{ 1, 0, "TLIGHT07", 0 },
+	{ 1, 0, "TLIGHT08", 0 },
+	{ 1, 0, "TLIGHT09", 0 },
+	{ 1, 0, "TLIGHT10", 0 },
+	{ 1, 0, "TLIGHT11", 0 },
+	{ 1, 0, "TLIGHT12", 0 },
+	{ 1, 0, "TLIGHT13", 0 },
+	{ 1, 0, "TLIGHT14", 0 },
+	{ 1, 0, "TLIGHT15", 0 },
+	{ 1, 0, "TLIGHT16", 0 },
+	{ 1, 0, "TLIGHT17", 0 },
+	{ 1, 0, "TLIGHT18", 0 },
+	{ 2, 0, "SLAMP1", 0 },
+	{ 3, 0, "SLAMP2", 1 },
+	{ 4, 0, "SLAMP3", 1 },
+};
+
+ANIMATED_OBJECT D1Lev1AnimObjects[] =
+{
+	{ 0, 0, "TLIGHT00", 0 },
+	{ 0, 0, "TLIGHT01", 0 },
+	{ 1, 0, "SLIGHT00", 1 },
+	{ 2, 0, "SLIGHT01", 1 },
+	{ 3, 0, "SLIGHT02", 0 },
+	{ 4, 0, "SLIGHT03", 0 },
+};
+
+ANIMATED_OBJECT D1Lev2AnimObjects[] =
+{
+	{ 1, 0, "TLIGHT01", 0 },
+	{ 0, 0, "TLIGHT00", 0 },
+	{ 0, 0, "TLIGHT02", 0 },
+	{ 0, 0, "TLIGHT03", 0 },
+	{ 0, 0, "TLIGHT04", 0 },
+	{ 0, 0, "TLIGHT05", 0 },
+	{ 0, 0, "TLIGHT06", 0 },
+	{ 0, 0, "TLIGHT07", 0 },
+	{ 0, 0, "TLIGHT08", 0 },
+	{ 0, 0, "TLIGHT09", 0 },
+	{ 0, 0, "TLIGHT10", 0 },
+	{ 2, 0, "SLIGHT00", 1 },
+	{ 3, 0, "SLIGHT01", 1 },
+};
+
+ANIMATED_OBJECT D1Lev3AnimObjects[] =
+{
+	{ 0, 0, "TLIGHT00", 0 },
+	{ 1, 0, "TLIGHT01", 0 },
+	{ 2, 0, "SLIGHT00", 1 },
+	{ 3, 0, "SLIGHT01", 1 },
+	{ 4, 0, "SLIGHT02", 0 },
+};
+
+struct D1_LAMP
+{
+	char id;			// internal_id
+	char type;			// 0 = traffic light, 1 = street light, 2 = small one
+	short x, dx;		// offset, distance to amber and green
+	short y, dy;
+	short z;
+	short x2;			// second lamp if not 0
+};
+
+// positions are in Driver 1 units
+const D1_LAMP D1Lamps[4][8] = {
+	{
+		{ 0, 0, -1460, 65, -1030, 0, -80, -380 },
+		{ 1, 0, -1530, 65, -1040, 0, -80, -440 },
+		{ 2, 2, 0, 0, -700, 0, 0, 0 },
+		{ 3, 1, -600, 0, -1450, 0, 0, 0 },
+		{ 4, 1, 625, 0, -1350, 0, 0, -625 },
+		{ -1 }
+	},
+	{
+		{ 0, 0, -1470, 0, -1460, 110, -70, 0 },
+		{ 1, 1, -750, 0, -1850, 0, 0, 0 },
+		{ 2, 1, -300, 0, -1750, 0, 0, 300 },
+		{ 3, 2, 0, 0, -1350, 0, 0, 0 },
+		{ 4, 2, 0, 0, -1400, 0, 0, 0 },
+		{ -1 }
+	},
+	{
+		{ 0, 0, -1490, 0, -1460, 110, -70, 0 },
+		{ 1, 0, -1450, 0, -1460, 110, -70, 0 },
+		{ 2, 1, -900, 0, -2350, 0, 0, 0 },
+		{ 3, 1, 1100, 0, -2150, 0, 0, -1100 },
+		{ -1 }
+	},
+	{
+		{ 0, 0, -1718, 0, -1460, 110, -70, 0 },
+		{ 1, 0, -1710, 0, -1460, 110, -70, 0 },
+		{ 2, 1, -750, 0, -2250, 0, 0, 0 },
+		{ 3, 1, 1450, 0, -3850, 0, 0, -1450 },
+		{ 4, 2, 0, 0, -1170, 0, 0, 0 },
+		{ -1 }
+	}
+};
+
+// [A]
+static void D1_AnimateObject(CELL_OBJECT* cop, int type)
+{
+	const D1_LAMP* lamp = D1Lamps[D2_LEVEL(GameLevel)];
+	int i;
+
+	while (lamp->id != type)
+	{
+		if (lamp->id == -1)
+			return;
+		lamp++;
+	}
+
+	for (i = 0; i < 2; i++)
+	{
+		int x = i ? lamp->x2 : lamp->x;
+		int y = lamp->y;
+		int z = lamp->z * 1024 / 1500;
+
+		if (i && !x)
+			break;
+
+		if (lamp->type == 0)
+		{
+			int yang = cop->yang * 64;
+			int phase = junctionLightsPhase[yang + 128 >> 10 & 1];
+
+			if (phase < 1 || phase > 3)
+				break;
+
+			x += lamp->dx * (phase - 1);
+			y += lamp->dy * (phase - 1);
+
+			AddTrafficLight(cop, x * 1024 / 1500, y * 1024 / 1500, z, 0x100 << phase, yang);
+		}
+		else if (gLightsOn != 0)
+		{
+			if (lamp->type == 1)
+				AddLightEffect(cop, x * 1024 / 1500, y * 1024 / 1500, z, 0, 3);
+			else
+				AddSmallStreetLight(cop, x * 1024 / 1500, y * 1024 / 1500, z, 0);
+		}
+	}
+}
+#endif
+
 ANIMATED_OBJECT* Level_AnimatingObjectPtrs[] = {
 	Lev0AnimObjects,
 	Lev1AnimObjects,
 	Lev2AnimObjects,
-	Lev3AnimObjects
+	Lev3AnimObjects,
+#ifndef PSX
+	D1Lev0AnimObjects,
+	D1Lev1AnimObjects,
+	D1Lev2AnimObjects,
+	D1Lev3AnimObjects
+#endif
 };
 
 int Level_NumAnimatedObjects[] = {
 	numberOf(Lev0AnimObjects),
 	numberOf(Lev1AnimObjects),
 	numberOf(Lev2AnimObjects),
-	numberOf(Lev3AnimObjects)
+	numberOf(Lev3AnimObjects),
+#ifndef PSX
+	numberOf(D1Lev0AnimObjects),
+	numberOf(D1Lev1AnimObjects),
+	numberOf(D1Lev2AnimObjects),
+	numberOf(D1Lev3AnimObjects)
+#endif
 };
 
 // sound ids for SOUND_BANK_SFX
@@ -197,8 +363,8 @@ void InitCyclingPals(void)
 		return;
 	}
 	
-	num_cycle_obj = Num_LevCycleObjs[GameLevel];
-	CYCLE_OBJECT* cyc = Lev_CycleObjPtrs[GameLevel];
+	num_cycle_obj = IS_D1_LEVEL(GameLevel) ? 0 : Num_LevCycleObjs[GameLevel];
+	CYCLE_OBJECT* cyc = Lev_CycleObjPtrs[D2_LEVEL(GameLevel)];
 
 	for (i = 0; i < num_cycle_obj; i++)
 	{
@@ -237,7 +403,7 @@ void ColourCycle(void)
 
 	vram.w = 16;
 	vram.h = 1;
-	cyc = Lev_CycleObjPtrs[GameLevel];
+	cyc = Lev_CycleObjPtrs[D2_LEVEL(GameLevel)];
 		
 	for (i = 0; i < num_cycle_obj; i++, cyc++)
 	{
@@ -356,10 +522,10 @@ void InitAnimatingObjects(void)
 				modelpointers[modelPtr->instance_number] != &dummyModel)
 			{
 				modelPtr = modelpointers[modelPtr->instance_number];
-				modelPtr->flags2 |= MODEL_FLAG_ANIMOBJ;
 
 #ifdef DYNAMIC_LIGHTING
-				if (gEnableDlights)
+				// [A] more than one object might use it
+				if (gEnableDlights && !(modelPtr->flags2 & MODEL_FLAG_ANIMOBJ))
 				{
 					modelPtr->bounding_sphere <<= 3;
 				}
@@ -369,8 +535,11 @@ void InitAnimatingObjects(void)
 					modelPtr->flags2 |= MODEL_FLAG_LAMP;
 
 				// [A] store animated object number in normals pointer
-				// after all it was always unused
-				modelPtr->tri_verts = loop;
+				// after all it was always unused. Object which has its own number keeps it
+				if (!(modelPtr->flags2 & MODEL_FLAG_ANIMOBJ))
+					modelPtr->tri_verts = loop;
+
+				modelPtr->flags2 |= MODEL_FLAG_ANIMOBJ;
 			}
 		}
 
@@ -456,6 +625,14 @@ void animate_object(CELL_OBJECT* cop, int type)
 {
 	char phase;
 	int yang;
+
+#ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		D1_AnimateObject(cop, type);
+		return;
+	}
+#endif
 
 	yang = cop->yang * 64;
 

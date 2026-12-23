@@ -4,6 +4,13 @@
 extern char* MissionName[37];
 
 extern int GameLevel;
+
+// [A] GameLevel 0..3 are the Driver 2 cities, 4..7 are the Driver 1 cities (see d1level.h)
+#define IS_D1_LEVEL(level)		((level) >= 4)
+#define D1_LEVEL_LA				6		// [A] it is always night there and textures are dark already
+
+// for the tables which only have entries for the Driver 2 cities
+#define D2_LEVEL(level)			((level) & 3)
 extern int gInvincibleCar;
 extern int gPlayerImmune;
 extern unsigned char NumPlayers;

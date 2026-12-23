@@ -1112,7 +1112,7 @@ void newShowTanner(LPPEDESTRIAN pDrawingPed)
 				if (pDrawingPed->pedType == TANNER_MODEL && pBone->id == HEAD)
 					pDrawingPed->head_pos = vJPos[lval].vy;
 
-				if (pBone->pModel != NULL
+				if (pBone->pModel != NULL && *pBone->pModel != NULL	// [A] model might be missing
 					&& !bDoingShadow
 					&& pDrawingPed->pedType < OTHER_SPRITE
 					&& draw)
@@ -1161,7 +1161,7 @@ void newShowTanner(LPPEDESTRIAN pDrawingPed)
 						DrawSprite(pDrawingPed, pBone, vJPos);
 					}
 				}
-				else if (pBone->pModel != NULL)
+				else if (pBone->pModel != NULL && *pBone->pModel != NULL)
 				{
 					MODEL* model = *pBone->pModel;
 
@@ -1658,14 +1658,14 @@ void DrawTanner(LPPEDESTRIAN pPed)
 			cV.b = 12;
 			cV.g = 12;
 			cV.r = 12;
-			TannerShadow(pPed, &v, moon_position + GameLevel, &cV, pPed->dir.vy);
+			TannerShadow(pPed, &v, moon_position + D2_LEVEL(GameLevel), &cV, pPed->dir.vy);
 		}
 		else
 		{
 			cV.b = 32;
 			cV.g = 32;
 			cV.r = 32;
-			TannerShadow(pPed, &v, sun_position + GameLevel, &cV, pPed->dir.vy);
+			TannerShadow(pPed, &v, sun_position + D2_LEVEL(GameLevel), &cV, pPed->dir.vy);
 		}
 	}
 	bDoingShadow = 0;
@@ -1704,12 +1704,12 @@ int DrawCharacter(LPPEDESTRIAN pPed)
 		if (gTimeOfDay == TIME_NIGHT)
 		{
 			cV.b = cV.g = cV.r = 12;
-			TannerShadow(pPed, &v, moon_position + GameLevel, &cV, pPed->dir.vy);
+			TannerShadow(pPed, &v, moon_position + D2_LEVEL(GameLevel), &cV, pPed->dir.vy);
 		}
 		else
 		{
 			cV.b = cV.g = cV.r = 32;
-			TannerShadow(pPed, &v, sun_position + GameLevel, &cV, pPed->dir.vy);
+			TannerShadow(pPed, &v, sun_position + D2_LEVEL(GameLevel), &cV, pPed->dir.vy);
 		}
 
 		bDoingShadow = 0;
@@ -1767,6 +1767,17 @@ void InitTannerShadow(void)
 	rectTannerWindow.h = 128;
 	rectTannerWindow.x = tpagepos[nperms + 1].x;
 	rectTannerWindow.y = tpagepos[nperms + 1].y + 128;
+
+#ifndef PSX
+	if (IS_D1_LEVEL(GameLevel))
+	{
+		// [A] whole page of the player car is used there, but the last slot is always free
+		rectTannerWindow.x = tpagepos[18].x;
+		rectTannerWindow.y = tpagepos[18].y + 128;
+
+		setUVWH(&tannerShadow_texture.coords, 0, 128, 255, 127);
+	}
+#endif
 
 	for (i = 0; i < 2; i++)
 	{

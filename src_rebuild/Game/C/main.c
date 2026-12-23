@@ -1,4 +1,5 @@
 #include "driver2.h"
+#include "d1level.h"
 #include "main.h"
 
 #include "ASM/rndrasm.h"
@@ -538,13 +539,13 @@ void State_GameInit(void* param)
 	{
 		if (GameType == GAME_TAKEADRIVE)
 		{
-			if(GameLevel == 0)
+			if(D2_LEVEL(GameLevel) == 0)
 				musicType = 0 + (gCurrentMissionNumber & 1);
-			else if (GameLevel == 1)
+			else if (D2_LEVEL(GameLevel) == 1)
 				musicType = 5 + (gCurrentMissionNumber & 1);
-			else if (GameLevel == 2)
+			else if (D2_LEVEL(GameLevel) == 2)
 				musicType = 2 + (gCurrentMissionNumber & 1) * 5;
-			else if (GameLevel == 3)
+			else if (D2_LEVEL(GameLevel) == 3)
 				musicType = 3 + (gCurrentMissionNumber & 1);
 		}
 		else
@@ -554,28 +555,28 @@ void State_GameInit(void* param)
 	}
 	else 
 #endif
-	if (GameLevel == 1)
+	if (D2_LEVEL(GameLevel) == 1)
 	{
 		musicType = 1;
 
 		if ((gCurrentMissionNumber & 1U) != 0)
 			musicType = 5;
 	}
-	else if (GameLevel == 0)
+	else if (D2_LEVEL(GameLevel) == 0)
 	{
 		musicType = 2;
 
 		if ((gCurrentMissionNumber & 1U) != 0)
 			musicType = 6;
 	}
-	else if (GameLevel == 2)
+	else if (D2_LEVEL(GameLevel) == 2)
 	{
 		musicType = 0;
 
 		if ((gCurrentMissionNumber & 1U) == 0)
 			musicType = 3;
 	}
-	else if (GameLevel == 3)
+	else if (D2_LEVEL(GameLevel) == 3)
 	{
 		musicType = 4;
 
@@ -1282,7 +1283,7 @@ void StepGame(void)
 	PLAYER* pl;
 
 	if (CameraCnt == 3 && !pauseflag)
-		StartXM(gDriver1Music);
+		StartXM(gPlayingD1Music);
 
 	if (doSpooling)
 	{
@@ -1707,6 +1708,7 @@ void PrintCommandLineArguments()
 		"  -startpos <x> <z>: Set player start position\n"
 		"  -players <count> : Set player count (1 or 2)\n"
 		"  -playercar <number>, -player2car <number> : set player wanted car\n"
+		"  -d1city <number> : play missions in Driver 1 city. 0 - Miami, 1 - San Francisco, 2 - Los Angeles, 3 - New York\n"
 		"  -chase <number> : using specified chase number for mission\n"
 		"  -mission <number> : starts specified mission\n"
 #endif // DEBUG_OPTIONS
@@ -1982,6 +1984,17 @@ int redriver2_main(int argc, char** argv)
 			gChaseNumber = atoi(argv[i + 1]);
 			i++;
 		}
+		else if (!strcmp(argv[i], "-d1city"))
+		{
+			if (argc - i < 2)
+			{
+				printError("-d1city missing number argument!");
+				return -1;
+			}
+
+			gWantedD1City = atoi(argv[i + 1]);
+			i++;
+		}
 		else if (!strcmp(argv[i], "-mission"))
 		{
 			if (argc - i < 2)
@@ -2170,7 +2183,7 @@ void UpdatePlayerInformation(void)
 			if(wheelsAboveWaterToDieWithFade > 0 && cp->hd.where.t[1] < -1000 && gDieWithFade == 0)
 			{
 				// fix for Havana tunnels and Chicago freeway
-				if (GameLevel <= 1)
+				if (GameLevel <= 1 || IS_D1_LEVEL(GameLevel))
 				{
 					if(wheelsAboveWaterToDieWithFade == 4)
 						gDieWithFade = 1;
@@ -2442,11 +2455,11 @@ void InitGameVariables(void)
 		PlayerStartInfo[0]->controlType = CONTROL_TYPE_PLAYER;
 		PlayerStartInfo[0]->flags = 0;
 
-		PlayerStartInfo[0]->rotation = levelstartpos[GameLevel + (gWantNight * 4)][1];
+		PlayerStartInfo[0]->rotation = levelstartpos[D2_LEVEL(GameLevel) + (gWantNight * 4)][1];
 
 		PlayerStartInfo[0]->position.vy = 0;
-		PlayerStartInfo[0]->position.vx = levelstartpos[GameLevel + (gWantNight * 4)][0];
-		PlayerStartInfo[0]->position.vz = levelstartpos[GameLevel + (gWantNight * 4)][2];
+		PlayerStartInfo[0]->position.vx = levelstartpos[D2_LEVEL(GameLevel) + (gWantNight * 4)][0];
+		PlayerStartInfo[0]->position.vz = levelstartpos[D2_LEVEL(GameLevel) + (gWantNight * 4)][2];
 
 		numPlayersToCreate = 1;
 
@@ -2461,11 +2474,11 @@ void InitGameVariables(void)
 			PlayerStartInfo[1]->controlType = CONTROL_TYPE_PLAYER;
 			PlayerStartInfo[1]->flags = 0;
 
-			PlayerStartInfo[1]->rotation = levelstartpos[GameLevel][1];
+			PlayerStartInfo[1]->rotation = levelstartpos[D2_LEVEL(GameLevel)][1];
 
 			PlayerStartInfo[1]->position.vy = 0;
-			PlayerStartInfo[1]->position.vx = levelstartpos[GameLevel][0] + 600;
-			PlayerStartInfo[1]->position.vz = levelstartpos[GameLevel][2];
+			PlayerStartInfo[1]->position.vx = levelstartpos[D2_LEVEL(GameLevel)][0] + 600;
+			PlayerStartInfo[1]->position.vz = levelstartpos[D2_LEVEL(GameLevel)][2];
 
 			numPlayersToCreate = NumPlayers;
 		}

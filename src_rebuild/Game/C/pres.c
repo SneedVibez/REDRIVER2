@@ -1,5 +1,6 @@
 #include "driver2.h"
 #include "pres.h"
+#include "mission.h"
 #include "system.h"
 #include "texture.h"
 
@@ -987,6 +988,11 @@ void* DrawButton(u_char button, void *prim, int x, int y)
 	POLY_FT3* null;
 
 	btn = &button_textures[button - 128];
+
+	// [A] Driver 1 has no pictures of buttons
+	if (IS_D1_LEVEL(GameLevel))
+		return prim;
+
 	sprt = (SPRT*)prim;
 	 
 	setSprt(sprt);
