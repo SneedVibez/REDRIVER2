@@ -1,3 +1,36 @@
+# REDRIVER2 with Driver 1 cities and cars
+
+This is a fork of [OpenDriver2/REDRIVER2](https://github.com/OpenDriver2/REDRIVER2), the reverse-engineered Driver 2. It adds two things:
+
+- **Driver 1 cities and cars in "Take a Ride"**
+- **Experimental improvements to car damage**
+
+It is not an official version. Please report problems with these additions here and not to the OpenDriver2 team.
+
+### Driver 1 in Take a Ride
+- Miami, San Francisco, Los Angeles and New York, with all 17 Driver 1 player cars
+- They run in the Driver 2 engine, with its handling, damage, traffic, police and pedestrians
+- You can get out of the car, and take cars from the traffic
+- **Driver 1 missions are not included.** Only free driving works
+
+How to set it up:
+1. Build this fork and install Driver 2 as described in the [Installation Instructions](https://github.com/OpenDriver2/REDRIVER2/wiki/Installation-instructions) of the original project. Ready-made downloads of the original project don't have these additions
+2. Copy the contents of your own Playstation Driver 1 disc to a folder named `DRIVER1`, next to the game executable and the `DRIVER2` folder. `DRIVER1\LEVELS\MIAMI.LEV` should exist then
+3. In the game choose **Take a Ride**, and then **Driver 1** at the end of the city list
+
+You need both games, and no game files are included here. It was only tested on Windows (32-bit build) with the European disc of Driver 1 (SLES-01816).
+
+### Improved car damage (experimental)
+- Dents appear where the car was hit, and get deeper with more hits. In the original game a whole section of the car is deformed at once
+- Works in the cities of both games
+- Only the look is changed. Damage amounts and handling are the same
+
+It's on by default. To get the original look, set `improvedDamage=0` in the `[game]` section of `config.ini`.
+
+---
+
+*The original REDRIVER2 readme is below. Its build status and links are for the original project.*
+
 # REDRIVER2 (Reverse-Engineered Driver 2)
 [![Build status (Master)](https://ci.appveyor.com/api/projects/status/p3smpt14elwlpcad/branch/master?svg=true)](https://ci.appveyor.com/project/SoapyMan/redriver2/branch/master)
 
