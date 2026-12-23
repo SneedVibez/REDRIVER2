@@ -2029,7 +2029,19 @@ void ShowCarlight(SVECTOR *v1, CAR_DATA *cp, CVECTOR *col, short size, short fla
 	v1l.vz = cp->hd.where.t[2] - camera_position.vz;
 	v1l.vy = -camera_position.vy - cp->hd.where.t[1];
 
+#ifndef PSX
+	// [A] lights follow the pushed in body
+	SVECTOR moved = *v1, shift;
+
+	GetCarBodyShift(cp, v1->vx, v1->vy, v1->vz, &shift);
+	moved.vx += shift.vx;
+	moved.vy += shift.vy;
+	moved.vz += shift.vz;
+
+	InitFXPos(&v1l, &moved, cp);
+#else
 	InitFXPos(&v1l, v1, cp);
+#endif
 
 	if (wetness > 9) 
 	{

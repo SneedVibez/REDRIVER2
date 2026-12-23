@@ -1926,6 +1926,49 @@ void TannerShadow(LPPEDESTRIAN pDrawingPed, VECTOR* pPedPos, SVECTOR* pLightPos,
 		z3 = 8;
 
 	addPrim(current->ot + (z0 * 2 + z3 * 6 >> 6), curPoly);
+
+#ifndef PSX
+	{
+		// [A] the picture of the shadow is small and its steps are well seen at high resolutions.
+		// It's drawn four times a bit apart, each a quarter as dark, which makes the edge soft.
+		// The parts are taken away from the ground instead of mixed half and half with it, so they add up
+		static const signed char soft[4][2] = { {-1,-1}, {1,-1}, {-1,1}, {1,1} };
+		int k;
+
+		curPoly->r0 = curPoly->g0 = curPoly->b0 = col->r / 4;
+		curPoly->tpage = getTPage(2, 2, rectTannerWindow.x, rectTannerWindow.y);
+
+		for (k = 0; k < 4; k++)
+		{
+			POLY_FT4* soft_poly = curPoly;
+			SVECTOR sv[4];
+
+			if (k > 0)
+			{
+				soft_poly = (POLY_FT4*)current->primptr;
+				current->primptr += sizeof(POLY_FT4);
+
+				*soft_poly = *curPoly;
+				addPrim(current->ot + (z0 * 2 + z3 * 6 >> 6), soft_poly);
+			}
+
+			for (i = 0; i < 4; i++)
+			{
+				sv[i] = vert[i];
+				sv[i].vx += soft[k][0] * 4;
+				sv[i].vz += soft[k][1] * 4;
+			}
+
+			gte_ldv3(&sv[0], &sv[1], &sv[2]);
+			gte_rtpt();
+			gte_stsxy3(&soft_poly->x0, &soft_poly->x1, &soft_poly->x2);
+
+			gte_ldv0(&sv[3]);
+			gte_rtps();
+			gte_stsxy(&soft_poly->x3);
+		}
+	}
+#endif
 	//SubdivShadow(z0, z1, z2, z3, ft4TannerShadow + current->id);
 
 	{

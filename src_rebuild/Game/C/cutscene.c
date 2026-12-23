@@ -649,6 +649,11 @@ int TriggerInGameCutsceneSystem(int cutscene)
 							bDamageOverride = 0;
 
 							cp->totalDamage = car_data[slot].totalDamage;
+#ifndef PSX
+							// [A] it's the same car, with the same dents
+							if (cp->ap.model == car_data[slot].ap.model)
+								CopyCarDents(slot, cp->id);
+#endif
 							DentCar(cp);
 						}
 					}

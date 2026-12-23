@@ -1,6 +1,7 @@
 #include "driver2.h"
 #include "d1level.h"
 #include "cosmetic.h"
+#include "denting.h"
 #include "system.h"
 #include "mission.h"
 #include "handling.h"
@@ -690,6 +691,18 @@ void AddSmokingEngine(CAR_DATA *cp, int black_smoke, int WheelSpeed)
 		svec.vy = car_cos->smoke.vy + car_cos->cog.vy;
 		svec.vz = car_cos->smoke.vz + car_cos->cog.vz;
 
+#ifndef PSX
+		// [A] follows the pushed in body
+		{
+			SVECTOR shift;
+
+			GetCarBodyShift(cp, svec.vx, svec.vy, svec.vz, &shift);
+			svec.vx += shift.vx;
+			svec.vy += shift.vy;
+			svec.vz += shift.vz;
+		}
+#endif
+
 		SmokePos.vx = cp->hd.where.t[0];
 		SmokePos.vy = -cp->hd.where.t[1];
 		SmokePos.vz = cp->hd.where.t[2];
@@ -734,6 +747,18 @@ void AddExhaustSmoke(CAR_DATA *cp, int black_smoke, int WheelSpeed)
 		svec.vy = car_cos->exhaust.vy + car_cos->cog.vy;
 		svec.vz = car_cos->exhaust.vz + car_cos->cog.vz;
 
+#ifndef PSX
+		// [A] follows the pushed in body
+		{
+			SVECTOR shift;
+
+			GetCarBodyShift(cp, svec.vx, svec.vy, svec.vz, &shift);
+			svec.vx += shift.vx;
+			svec.vy += shift.vy;
+			svec.vz += shift.vz;
+		}
+#endif
+
 		SmokePos.vx = cp->hd.where.t[0];
 		SmokePos.vy = -cp->hd.where.t[1];
 		SmokePos.vz = cp->hd.where.t[2];
@@ -775,6 +800,18 @@ void AddFlamingEngine(CAR_DATA *cp)
 		svec.vx = (rand() & 0x3f); //car_cos->smoke.vx + car_cos->cog.vx;
 		svec.vy = car_cos->fire.vy + car_cos->cog.vy;
 		svec.vz = car_cos->fire.vz + car_cos->cog.vz + (rand() & 0x3f);
+
+#ifndef PSX
+		// [A] follows the pushed in body
+		{
+			SVECTOR shift;
+
+			GetCarBodyShift(cp, svec.vx, svec.vy, svec.vz, &shift);
+			svec.vx += shift.vx;
+			svec.vy += shift.vy;
+			svec.vz += shift.vz;
+		}
+#endif
 
 		SmokePos.vx = (cp->hd).where.t[0];
 

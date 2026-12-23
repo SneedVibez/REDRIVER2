@@ -32,6 +32,7 @@
 #include "C/cosmetic.h"
 #include "C/convert.h"
 #include "C/mission.h"
+#include "C/glaunch.h"
 #include "C/texture.h"
 #include "C/sound.h"
 #include "C/xmplay.h"
@@ -125,10 +126,11 @@ void AutoTest_Pad(unsigned char* raw, int inGame)
 
 	for (const char* h = getenv("RED_HIT"); inGame && h && *h && player[0].playerCarId >= 0;)
 	{
-		int t, door, nose, n;
+		int t, door, nose, n, speed = 0, ang = 0;
 		CAR_DATA* cp = &car_data[player[0].playerCarId];
+		int fields = sscanf(h, "%d:%d,%d,%d,%d,%d", &t, &door, &nose, &n, &speed, &ang);
 
-		if (sscanf(h, "%d:%d,%d,%d", &t, &door, &nose, &n) == 4 && t == s_tick)
+		if (fields >= 4 && t == s_tick)
 		{
 			short before[6];
 			int part = nose > 50 ? 0 : nose < -50 ? 2 : 1;
@@ -149,12 +151,34 @@ void AutoTest_Pad(unsigned char* raw, int inGame)
 				if (k)
 					printf("[test] zone %d center %d %d box %d %d\n", z, x / k, l / k, cp->ap.carCos->colBox.vx, cp->ap.carCos->colBox.vz);
 			}
-			AddCarDent(cp, door * cp->ap.carCos->colBox.vx / 100, 0, nose * cp->ap.carCos->colBox.vz / 100, before);
+			// speed of the hit and the angle it comes from: 0 front, 90 right, 180 rear, 270 left
+			if (fields < 5)
+				speed = 25 + n * 125 / 1024;
+
+			int push[3];
+			float right = -sinf(ang * 3.14159265f / 180.0f), fwd = -cosf(ang * 3.14159265f / 180.0f);
+
+			for (int k = 0; k < 3; k++)
+				push[k] = (int)(cp->hd.where.m[k][0] * right + cp->hd.where.m[k][2] * fwd);
+
+			AddCarDent(cp, door * cp->ap.carCos->colBox.vx / 100, 0, nose * cp->ap.carCos->colBox.vz / 100, before, fields >= 6 ? push : NULL, speed);
 			cp->ap.needsDenting = 1;
 		}
 
 		h = strchr(h, ';');
 		h = h ? h + 1 : NULL;
+	}
+
+	gDentLog = getenv("RED_DENTLOG") != NULL;
+
+	// RED_CHEAT=mini|inv: mini cars, invincible car
+	if (getenv("RED_CHEAT"))
+	{
+		if (strstr(getenv("RED_CHEAT"), "mini"))
+			ActiveCheats.cheat13 = 1;
+
+		if (strstr(getenv("RED_CHEAT"), "inv"))
+			gInvincibleCar = 1;
 	}
 
 	if (getenv("RED_DAMAGE"))

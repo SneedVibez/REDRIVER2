@@ -12,6 +12,7 @@
 #include "debris.h"
 #include "players.h"
 #include "main.h"
+#include "glaunch.h"
 
 #if USE_PC_FILESYSTEM
 extern int gContentOverride;
@@ -67,6 +68,10 @@ void InitialiseDenting(void)
 // Here each hit is remembered at its place on the body, so the dents start there and fade out smoothly.
 // Only the look is changed: damage values, handling and replays are the same.
 
+// MIN and MAX of the game are for whole numbers only
+#define DMIN(a, b)			((a) < (b) ? (a) : (b))
+#define DMAX(a, b)			((a) > (b) ? (a) : (b))
+
 #define MAX_CAR_DENTS		12
 #define DENT_MAX_AMOUNT		4095
 #define DENT_MAX_DEPTH		80.0f
@@ -78,18 +83,94 @@ struct CAR_DENT
 	int amount;
 };
 
+// Hard hits also push in the whole end or side of the car ("spread") and bend the wheels near them.
+// The six parts: front and rear at the left and right side, and both sides. Left is +x of the model.
+enum { CR_FL, CR_FR, CR_RL, CR_RR, CR_SL, CR_SR, CR_COUNT };
+
+#define SPREAD_V0			25		// speed of the hit where the spread starts
+#define SPREAD_V1			110		// and where it's full
+#define SPREAD_CREEP		0.12f	// repeated hits add a bit
+#define SPREAD_SHARE		1.0f	// part of the room which is used
+#define SPREAD_NOSE_K		0.85f	// metal in front of the tyre is squeezed no more than this
+#define SPREAD_CABIN_SPAN	0.35f	// part of the length behind the wheels where the push fades out
+#define WHEEL_TOE_MAX		180		// 4096 is a full turn
+#define WHEEL_CAMBER_MAX	130
+#define WHEEL_WOBBLE		1
+
+// how far the body can be pushed in. Made from the size of the model and the wheels, in the units of the vertices
+struct CAR_SPREAD
+{
+	char valid;
+	float cs, hw, hlF, hlR, yMax;
+	float hx[4], hy[4], hz[4], ws;		// wheel hubs and wheel size
+	float zTyreF, zBackF, zTyreR, zBackR, zMid;
+	float leadF, leadR;
+	float wheelBackF, wheelBackR, capF, capR, sideArch, sideMid, shearMaxF, shearMaxR;
+	float cEff[CR_COUNT], shear[2];
+};
+
 struct CAR_DENTS
 {
 	CAR_DENT dents[MAX_CAR_DENTS];
 	int numDents;
 	short recorded[NUM_DAMAGE_ZONES];	// part of the zone damage which came from the dents
+
+	float crush[CR_COUNT];		// 0..1
+	float shear[2];				// -1..1, the front and the rear end pushed sideways
+	float bendAx[4], bendLat[4];	// 0..1 for each wheel
+	int creepFrame;
+
+	CAR_SPREAD field;
+	CAR_WHEEL_BEND wheel[4];
+	char wheelValid;
 };
 
 int gImprovedDamage = 1;
+int gDentLog = 0;			// for the tests
+
+static int gDentPush[3];
+static char gDentPushSet = 0;
+
+static inline float DentSat(float v)
+{
+	return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+}
+
+static inline float DentSmooth(float v)
+{
+	v = DentSat(v);
+	return v * v * (3.0f - 2.0f * v);
+}
+
+static inline float DentClamp(float v, float a, float b)
+{
+	return v < a ? a : v > b ? b : v;
+}
+
+static inline void DentAcc(float& c, float e, bool creep)
+{
+	float m = DMAX(c, e);
+
+	c = creep ? DMIN(1.0f, m + SPREAD_CREEP * e * (1.0f - m)) : m;
+}
+
+// direction of the push for the hit which follows, world axes. Used where it can't be passed as an argument
+void SetCarDentPush(const int* pushWorld)
+{
+	gDentPushSet = pushWorld != NULL;
+
+	if (pushWorld)
+	{
+		gDentPush[0] = pushWorld[0];
+		gDentPush[1] = pushWorld[1];
+		gDentPush[2] = pushWorld[2];
+	}
+}
 
 static CAR_DENTS gCarDents[MAX_CARS];
 static SVECTOR gTempCarNormals[MAX_CARS][MAX_DENTING_VERTS + 6];
 static char gCarNormalsValid[MAX_CARS];
+static char gCarBodyShiftOff[MAX_CARS];	// drawn with the model which has no damage
 
 static float DentRadius(const CAR_DENT& dent)
 {
@@ -105,8 +186,9 @@ static float DentFalloff(const CAR_DENT& dent, float x, float y, float z, float 
 	return w > 0.0f ? w * w : 0.0f;
 }
 
-// remembers a hit. Position is relative to the car: right, up and forward; damageBefore is ap.damage before the hit
-void AddCarDent(CAR_DATA* cp, int door, int up, int nose, const short* damageBefore)
+// remembers a hit. Position is relative to the car: right, up and forward; damageBefore is ap.damage before the hit.
+// pushWorld is where the metal is pushed to (world axes, any length), speed is how fast the things met; 0 makes a dent only
+void AddCarDent(CAR_DATA* cp, int door, int up, int nose, const short* damageBefore, const int* pushWorld, int speed)
 {
 	CAR_DENTS* list;
 	CAR_DENT dent;
@@ -119,24 +201,36 @@ void AddCarDent(CAR_DATA* cp, int door, int up, int nose, const short* damageBef
 
 	list = &gCarDents[cp->id];
 
+	// a car without damage has nothing to keep (the damage of an invincible car is taken away after each hit)
+	for (i = 0; i < NUM_DAMAGE_ZONES && damageBefore[i] == 0; i++)
+		;
+
+	if (i == NUM_DAMAGE_ZONES)
+	{
+		list->numDents = 0;
+		list->creepFrame = 0;
+		memset(list->recorded, 0, sizeof(list->recorded));
+		memset(list->crush, 0, sizeof(list->crush));
+		memset(list->shear, 0, sizeof(list->shear));
+		memset(list->bendAx, 0, sizeof(list->bendAx));
+		memset(list->bendLat, 0, sizeof(list->bendLat));
+	}
+
 	for (i = 0; i < NUM_DAMAGE_ZONES; i++)
 	{
 		int added = cp->ap.damage[i] - damageBefore[i];
 
-		list->recorded[i] = MIN(list->recorded[i] + added, 4095);
-		amount = MAX(amount, added);
+		list->recorded[i] = DMIN(list->recorded[i] + added, 4095);
+		amount = DMAX(amount, added);
 	}
 
-	if (amount <= 0)
-		return;
-
-	float hw = MAX(cp->ap.carCos->colBox.vx, 1), hl = MAX(cp->ap.carCos->colBox.vz, 1);
+	float hw = DMAX(cp->ap.carCos->colBox.vx, 1), hl = DMAX(cp->ap.carCos->colBox.vz, 1);
 
 	// model looks to the opposite side. Contact point might be a bit outside of the body
-	float rx = MAX(-1.0f, MIN(1.0f, -door / hw)), rz = MAX(-1.0f, MIN(1.0f, -nose / hl));
+	float rx = DMAX(-1.0f, DMIN(1.0f, -door / hw)), rz = DMAX(-1.0f, DMIN(1.0f, -nose / hl));
 
 	dent.x = rx * hw;
-	dent.y = MAX(-40, MIN(40, -up));
+	dent.y = DMAX(-40, DMIN(40, -up));
 	dent.z = rz * hl;
 	dent.amount = amount;
 
@@ -151,6 +245,78 @@ void AddCarDent(CAR_DATA* cp, int door, int up, int nose, const short* damageBef
 
 	dent.dx /= len;
 	dent.dz /= len;
+
+	// and the most of it goes the way of the hit, if that is known
+	const int* push = pushWorld ? pushWorld : gDentPushSet ? gDentPush : NULL;
+
+	if (push)
+	{
+		MATRIX* m = &cp->hd.where;
+		float px = -((float)m->m[0][0] * push[0] + (float)m->m[1][0] * push[1] + (float)m->m[2][0] * push[2]);
+		float pz = -((float)m->m[0][2] * push[0] + (float)m->m[1][2] * push[1] + (float)m->m[2][2] * push[2]);
+		float plen = sqrtf(px * px + pz * pz);
+
+		if (plen > 0.001f && (px * dent.dx + pz * dent.dz) / plen > -0.3f)
+		{
+			px = px / plen * 0.7f + dent.dx * 0.3f;
+			pz = pz / plen * 0.7f + dent.dz * 0.3f;
+			plen = sqrtf(px * px + pz * pz);
+
+			dent.dx = px / plen;
+			dent.dz = pz / plen;
+		}
+	}
+
+	if (gDentLog)
+		printf("[test] dent car %d at %d %d dir %d %d amount %d speed %d\n", cp->id, (int)(rx * 100), (int)(rz * 100), (int)(dent.dx * 100), (int)(dent.dz * 100), amount, speed);
+
+	if (speed > SPREAD_V0)
+	{
+		float t = DentSmooth((speed - SPREAD_V0) / (float)(SPREAD_V1 - SPREAD_V0));
+		bool creep = list->creepFrame != CameraCnt + 1;		// once per frame: there are many steps and contacts in one
+		float frontness = DentSat((-rz - 0.2f) / 0.5f), rearness = DentSat((rz - 0.2f) / 0.5f);
+		float eF = t * DMAX(0.0f, dent.dz) * frontness, eR = t * DMAX(0.0f, -dent.dz) * rearness;
+
+		// hits at the corners belong to the ends more than to the sides
+		float sideness = 1.0f - 0.75f * DMAX(frontness, rearness);
+		float eSL = t * DMAX(0.0f, -dent.dx) * DentSat((rx - 0.5f) / 0.4f) * sideness;
+		float eSR = t * DMAX(0.0f, dent.dx) * DentSat((-rx - 0.5f) / 0.4f) * sideness;
+
+		// the other side of that end goes in less. Straight hits are often reported at a corner
+		float farK = (fabsf(rx) > 0.9f && fabsf(dent.dx) < 0.2f) ? 0.2f : 0.4f;
+		float kL = rx >= 0.0f ? 1.0f : 1.0f + farK * rx, kR = rx <= 0.0f ? 1.0f : 1.0f - farK * rx;
+
+		list->creepFrame = CameraCnt + 1;
+
+		DentAcc(list->crush[CR_FL], eF * kL, creep);
+		DentAcc(list->crush[CR_FR], eF * kR, creep);
+		DentAcc(list->crush[CR_RL], eR * kL, creep);
+		DentAcc(list->crush[CR_RR], eR * kR, creep);
+		DentAcc(list->crush[CR_SL], eSL, creep);
+		DentAcc(list->crush[CR_SR], eSR, creep);
+
+		if (creep)
+		{
+			list->shear[0] = DentClamp(list->shear[0] + 0.5f * t * dent.dx * frontness, -1.0f, 1.0f);
+			list->shear[1] = DentClamp(list->shear[1] + 0.5f * t * dent.dx * rearness, -1.0f, 1.0f);
+		}
+
+		for (i = 0; i < 4; i++)
+		{
+			SVECTOR* wd = &cp->ap.carCos->wheelDisp[i];
+			float wx = -wd->vx, wz = -wd->vz;
+			float ox = rx * hw - wx, oz = rz * hl - wz;
+			float prox = DentSat(2.0f * (1.0f - (ox * ox + oz * oz) / (0.49f * hl * hl)));
+			float end = (wz < 0.0f ? eF : eR) * (wx >= 0.0f ? kL : kR);
+
+			DentAcc(list->bendAx[i], DMAX(t * prox * (0.4f + 0.6f * fabsf(dent.dz)), 0.6f * end), creep);
+			DentAcc(list->bendLat[i], t * prox * DMAX(0.0f, wx >= 0.0f ? -dent.dx : dent.dx), creep);
+		}
+	}
+
+	// nothing more can be added to that zone
+	if (amount <= 0)
+		return;
 
 	for (i = 0; i < list->numDents; i++)
 	{
@@ -179,7 +345,7 @@ void AddCarDent(CAR_DATA* cp, int door, int up, int nose, const short* damageBef
 	best->z += (dent.z - best->z) * k;
 	best->dx += (dent.dx - best->dx) * k;
 	best->dz += (dent.dz - best->dz) * k;
-	best->amount = MIN(best->amount + dent.amount, DENT_MAX_AMOUNT);
+	best->amount = DMIN(best->amount + dent.amount, DENT_MAX_AMOUNT);
 }
 
 void ClearCarDents(int carId)
@@ -289,8 +455,263 @@ static void DentCarNormals(CAR_DATA* cp, MODEL* clean, const SVECTOR* cleanVerts
 	gCarNormalsValid[cp->id] = 1;
 }
 
+static float SpreadRoomF(const CAR_SPREAD* f, float z)
+{
+	float room = z <= f->zBackF ? f->wheelBackF + SPREAD_NOSE_K * DMAX(0.0f, f->zTyreF - z) :
+		f->wheelBackF * (1.0f - DentSmooth((z - f->zBackF) / (SPREAD_CABIN_SPAN * f->hlF)));
+
+	return DMIN(room, f->capF);
+}
+
+static float SpreadRoomR(const CAR_SPREAD* f, float z)
+{
+	float room = z >= f->zBackR ? f->wheelBackR + SPREAD_NOSE_K * DMAX(0.0f, z - f->zTyreR) :
+		f->wheelBackR * (1.0f - DentSmooth((f->zBackR - z) / (SPREAD_CABIN_SPAN * f->hlR)));
+
+	return DMIN(room, f->capR);
+}
+
+static float SpreadRoomS(const CAR_SPREAD* f, float z)
+{
+	return f->sideArch + (f->sideMid - f->sideArch) * DentSmooth((z - f->zBackF) / f->ws) * DentSmooth((f->zBackR - z) / f->ws);
+}
+
+// where the point of the clean body goes because of the spread
+static void SpreadAt(const CAR_SPREAD* f, float x, float y, float z, float* o)
+{
+	float u = DentSat(x / (2.0f * f->hw) + 0.5f);		// 0 right, 1 left
+	float cF = f->cEff[CR_FR] + (f->cEff[CR_FL] - f->cEff[CR_FR]) * u;
+	float cR = f->cEff[CR_RR] + (f->cEff[CR_RL] - f->cEff[CR_RR]) * u;
+	float roomS = SpreadRoomS(f, z), xn = x / f->hw;
+	float sF = DentSat((f->zTyreF - z) / DMAX(f->leadF, 1.0f)), sR = DentSat((z - f->zTyreR) / DMAX(f->leadR, 1.0f));
+
+	o[2] = SPREAD_SHARE * (cF * SpreadRoomF(f, z) - cR * SpreadRoomR(f, z));
+
+	o[0] = -SPREAD_SHARE * f->cEff[CR_SL] * roomS * DentSmooth((xn - 0.3f) / 0.7f)
+		+ SPREAD_SHARE * f->cEff[CR_SR] * roomS * DentSmooth((-xn - 0.3f) / 0.7f)
+		+ f->shear[0] * f->shearMaxF * sF * sF + f->shear[1] * f->shearMaxR * sR * sR;
+
+	// bonnet and boot rise in the middle, nothing at the sills
+	float wy = DentSat((f->yMax - 25.0f - y) / 50.0f);
+	float ttF = DentSat((z + f->hlF) / (f->zBackF + SPREAD_CABIN_SPAN * f->hlF + f->hlF));
+	float ttR = DentSat((f->hlR - z) / (f->hlR - (f->zBackR - SPREAD_CABIN_SPAN * f->hlR)));
+	float aF = DMIN(28.0f, 0.25f * SPREAD_SHARE * cF * f->capF);
+	float aR = DMIN(20.0f, 0.20f * SPREAD_SHARE * cR * f->capR);
+
+	o[1] = -(aF * 4.0f * ttF * (1.0f - ttF) + aR * 4.0f * ttR * (1.0f - ttR)) * wy * (1.0f - 0.5f * xn * xn);
+}
+
+static void BuildCarSpread(CAR_DATA* cp, CAR_DENTS* list, MODEL* clean, const SVECTOR* src, const int* residual)
+{
+	static const char crushZone[CR_COUNT] = { 0, 1, 4, 3, 5, 2 };
+	CAR_SPREAD* f = &list->field;
+	CAR_COSMETICS* cos = cp->ap.carCos;
+	int i;
+
+	f->valid = 0;
+
+	if (cos == NULL || clean->num_vertices > MAX_DENTING_VERTS || clean->num_vertices < 8)
+		return;
+
+	float minX = 0, maxX = 0, minZ = 0, maxZ = 0, maxY = -32768.0f;
+
+	for (i = 0; i < clean->num_vertices; i++)
+	{
+		minX = DMIN(minX, src[i].vx);
+		maxX = DMAX(maxX, src[i].vx);
+		minZ = DMIN(minZ, src[i].vz);
+		maxZ = DMAX(maxZ, src[i].vz);
+		maxY = DMAX(maxY, src[i].vy);
+	}
+
+	// mini cars have the cosmetics of half the size
+	f->cs = ActiveCheats.cheat13 ? 2.0f : 1.0f;
+	f->hlF = -minZ;
+	f->hlR = maxZ;
+	f->hw = DMAX(maxX, -minX);
+	f->yMax = maxY;
+	f->ws = f->cs * cos->wheelSize;
+
+	for (i = 0; i < 4; i++)
+	{
+		f->hx[i] = f->cs * (((i & 2) ? -17 : 17) - cos->wheelDisp[i].vx - cos->cog.vx);
+		f->hy[i] = f->cs * (-cos->wheelSize - cos->wheelDisp[i].vy - cos->cog.vy);
+		f->hz[i] = f->cs * (-cos->wheelDisp[i].vz - cos->cog.vz);
+	}
+
+	f->zTyreF = DMIN(f->hz[0], f->hz[2]) - f->ws;
+	f->zBackF = DMAX(f->hz[0], f->hz[2]) + f->ws;
+	f->zTyreR = DMAX(f->hz[1], f->hz[3]) + f->ws;
+	f->zBackR = DMIN(f->hz[1], f->hz[3]) - f->ws;
+	f->zMid = (f->zBackF + f->zBackR) * 0.5f;
+
+	// odd vehicles stay as they were
+	if (f->hlF < 100.0f || f->hlR < 100.0f || f->hw < 50.0f || f->ws < 4.0f || f->zBackF >= f->zBackR ||
+		f->hz[0] >= 0.0f || f->hz[2] >= 0.0f || f->hz[1] <= 0.0f || f->hz[3] <= 0.0f ||
+		f->hx[0] >= 0.0f || f->hx[1] >= 0.0f || f->hx[2] <= 0.0f || f->hx[3] <= 0.0f)
+		return;
+
+	f->leadF = DMAX(0.0f, f->zTyreF + f->hlF);
+	f->leadR = DMAX(0.0f, f->hlR - f->zTyreR);
+	f->wheelBackF = DMIN(0.11f * f->hlF, 45.0f);
+	f->wheelBackR = DMIN(0.11f * f->hlR, 45.0f);
+	f->capF = DMIN(0.32f * f->hlF, 160.0f);
+	f->capR = DMIN(0.32f * f->hlR, 160.0f);
+	f->sideArch = DMIN(0.15f * f->hw, 24.0f);
+	f->sideMid = 0.32f * f->hw;
+	f->shearMaxF = DMIN(0.08f * f->hw, 0.2f * f->leadF);
+	f->shearMaxR = DMIN(0.08f * f->hw, 0.2f * f->leadR);
+
+	// damage set by missions has no hits, it pushes its part in a bit
+	for (i = 0; i < CR_COUNT; i++)
+		f->cEff[i] = DMAX(list->crush[i], 0.35f * residual[crushZone[i]] / 4095.0f);
+
+	f->shear[0] = list->shear[0];
+	f->shear[1] = list->shear[1];
+	f->valid = 1;
+
+	if (gDentLog)
+		printf("[test] spread car %d hw %d hlF %d hlR %d lead %d %d back %d cap %d arch %d mid %d crush %d %d %d %d %d %d\n", cp->id, (int)f->hw, (int)f->hlF, (int)f->hlR, (int)f->leadF, (int)f->leadR,
+			(int)f->wheelBackF, (int)f->capF, (int)f->sideArch, (int)f->sideMid, (int)(f->cEff[0] * 100), (int)(f->cEff[1] * 100), (int)(f->cEff[2] * 100), (int)(f->cEff[3] * 100), (int)(f->cEff[4] * 100), (int)(f->cEff[5] * 100));
+}
+
+// wheels go where their arches went and bend from the hits near them
+static void BuildCarWheelBend(CAR_DENTS* list, MODEL* clean, const SVECTOR* src, float (*shift)[3])
+{
+	const CAR_SPREAD* f = &list->field;
+	int i, j;
+
+	for (i = 0; i < 4; i++)
+	{
+		float side = f->hx[i] >= 0.0f ? 1.0f : -1.0f, e = (i & 1) ? -1.0f : 1.0f;
+		float wb = (i & 1) ? f->wheelBackR : f->wheelBackF;
+		float ax = 0.0f, az = 0.0f, o[3];
+		int n = 0;
+
+		for (j = 0; j < clean->num_vertices; j++)
+		{
+			if (src[j].vx * side > 0.0f && fabsf(src[j].vx) >= fabsf(f->hx[i]) - 20.0f * f->cs &&
+				fabsf(src[j].vz - f->hz[i]) <= f->ws + 10.0f && src[j].vy >= f->hy[i] - f->ws)
+			{
+				ax += shift[j][0];
+				az += shift[j][2];
+				n++;
+			}
+		}
+
+		if (n >= 3)
+		{
+			ax /= n;
+			az /= n;
+		}
+		else
+		{
+			SpreadAt(f, f->hx[i], f->hy[i], f->hz[i], o);
+			ax = o[0];
+			az = o[2];
+		}
+
+		// light hits leave the wheels straight
+		float axT = DentSat((list->bendAx[i] - 0.15f) / 0.85f), latT = DentSat((list->bendLat[i] - 0.15f) / 0.85f);
+		float back = DentClamp(e * az + 10.0f * axT, -4.0f, wb);
+		float in = DentClamp(-side * ax + 8.0f * DMAX(latT, 0.5f * axT), 0.0f, f->sideArch);
+		CAR_WHEEL_BEND* w = &list->wheel[i];
+
+		w->oz = (short)floorf(e * back / f->cs + 0.5f);
+		w->ox = (short)floorf(-side * in / f->cs + 0.5f);
+		w->toe = (short)(-side * WHEEL_TOE_MAX * axT);
+		w->camber = (short)(-side * WHEEL_CAMBER_MAX * DMAX(latT, 0.4f * axT));
+		w->wobble = WHEEL_WOBBLE ? DMIN(40, ABS(w->camber) * 2 / 5) : 0;
+
+		if (w->oz | w->ox | w->toe | w->camber)
+			list->wheelValid = 1;
+	}
+}
+
+// keeps the metal out of the moved tyres and the arches around them
+static void GuardCarTyres(const CAR_DENTS* list, MODEL* clean, const SVECTOR* src, float (*shift)[3])
+{
+	const CAR_SPREAD* f = &list->field;
+	int i, k;
+
+	for (k = 0; k < 4; k++)
+	{
+		float side = f->hx[k] >= 0.0f ? 1.0f : -1.0f, e = (k & 1) ? -1.0f : 1.0f;
+		float wz = list->wheel[k].oz * f->cs, win = -side * list->wheel[k].ox * f->cs;
+
+		for (i = 0; i < clean->num_vertices; i++)
+		{
+			if (src[i].vx * side <= 0.0f || fabsf(src[i].vx) < fabsf(f->hx[k]) - 27.0f * f->cs || src[i].vy < f->hy[k] - f->ws - 10.0f)
+				continue;
+
+			float lead = e * ((f->hz[k] - e * f->ws) - src[i].vz);
+			float tc = e * shift[i][2], wc = e * wz;
+
+			if (lead >= 0.0f)
+			{
+				tc = DMIN(tc, wc + SPREAD_NOSE_K * lead + 4.0f);
+			}
+			else if (fabsf(src[i].vz - f->hz[k]) <= f->ws + 10.0f + DMAX(wc, 0.0f))	// as far as the wheel went
+			{
+				float in = -side * shift[i][0];
+
+				tc = DentClamp(tc, wc - 10.0f, wc + 10.0f);
+				shift[i][0] = -side * DMIN(in, win + 5.0f);
+			}
+			else
+				continue;
+
+			shift[i][2] = e * tc;
+		}
+	}
+}
+
+// bend of the four wheels or NULL if they are straight
+const CAR_WHEEL_BEND* GetCarWheelBend(CAR_DATA* cp)
+{
+	if (!gImprovedDamage || cp->id < 0 || cp->id >= MAX_CARS || !gCarDents[cp->id].wheelValid)
+		return NULL;
+
+	return gCarDents[cp->id].wheel;
+}
+
+// how much the body has moved at the point (model axes, from the middle of the car as the lights are). Lights, smoke and shadow follow it
+void GetCarBodyShift(CAR_DATA* cp, int vx, int vy, int vz, SVECTOR* out)
+{
+	float o[3];
+
+	out->vx = out->vy = out->vz = 0;
+
+	if (!gImprovedDamage || cp->id < 0 || cp->id >= MAX_CARS || !gCarDents[cp->id].field.valid || gCarBodyShiftOff[cp->id] || cp->ap.carCos == NULL)
+		return;
+
+	const CAR_SPREAD* f = &gCarDents[cp->id].field;
+	SVECTOR* cog = &cp->ap.carCos->cog;
+
+	SpreadAt(f, (vx - cog->vx) * f->cs, (vy - cog->vy) * f->cs, (vz - cog->vz) * f->cs, o);
+
+	out->vx = (short)floorf(o[0] / f->cs + 0.5f);
+	out->vy = (short)floorf(o[1] / f->cs + 0.5f);
+	out->vz = (short)floorf(o[2] / f->cs + 0.5f);
+}
+
+// far cars are drawn with the simple model, which is never dented
+void SetCarBodyShiftOff(CAR_DATA* cp, int off)
+{
+	if (cp->id >= 0 && cp->id < MAX_CARS)
+		gCarBodyShiftOff[cp->id] = off;
+}
+
+// the car in the other slot is the same car (cutscenes go on with the car of the player)
+void CopyCarDents(int from, int to)
+{
+	if (from != to && from >= 0 && from < MAX_CARS && to >= 0 && to < MAX_CARS)
+		gCarDents[to] = gCarDents[from];
+}
+
 static void DentCarImproved(CAR_DATA* cp)
 {
+	static float shift[MAX_DENTING_VERTS][3];
 	int residual[NUM_DAMAGE_ZONES];
 	int zoneDamage[256];	// from missions
 	int hitDamage[256];		// from the hits
@@ -308,6 +729,8 @@ static void DentCarImproved(CAR_DATA* cp)
 	cp->ap.qy = 0;
 	cp->ap.qw = 0;
 	gCarNormalsValid[cp->id] = 0;
+	list->field.valid = 0;
+	list->wheelValid = 0;
 
 	if (clean == NULL)
 		return;
@@ -345,6 +768,11 @@ static void DentCarImproved(CAR_DATA* cp)
 	SVECTOR* src = GET_MODEL_DATA(SVECTOR, clean, vertices);
 	SVECTOR* dam = damaged ? GET_MODEL_DATA(SVECTOR, damaged, vertices) : src;
 
+	if (anyDamage)
+		BuildCarSpread(cp, list, clean, src, residual);
+
+	const CAR_SPREAD* f = &list->field;
+
 	for (i = 0; i < clean->num_vertices && i < MAX_DENTING_VERTS; i++)
 	{
 		float close = 0.0f, px = 0.0f, pz = 0.0f;
@@ -354,14 +782,14 @@ static void DentCarImproved(CAR_DATA* cp)
 			CAR_DENT* dent = &list->dents[j];
 			float w = DentFalloff(*dent, src[i].vx, src[i].vy, src[i].vz) * dent->amount;
 
-			close = MAX(close, DentFalloff(*dent, src[i].vx, src[i].vy, src[i].vz, 2.2f));
+			close = DMAX(close, DentFalloff(*dent, src[i].vx, src[i].vy, src[i].vz, 2.2f));
 			px += dent->dx * w * DENT_MAX_DEPTH / DENT_MAX_AMOUNT;
 			pz += dent->dz * w * DENT_MAX_DEPTH / DENT_MAX_AMOUNT;
 		}
 
 		// whole zone crumples a bit and the most of it is close to the hits. 8192 is the damaged model as it was made
 		float crumple = zoneDamage[i] + hitDamage[i] * (0.4f + close);
-		crumple = MIN(crumple, 8192.0f) / 8192.0f;
+		crumple = DMIN(crumple, 8192.0f) / 8192.0f;
 
 		float len = sqrtf(px * px + pz * pz);
 
@@ -371,9 +799,52 @@ static void DentCarImproved(CAR_DATA* cp)
 			pz *= DENT_MAX_DEPTH / len;
 		}
 
-		dst[i].vx = src[i].vx + (dam[i].vx - src[i].vx) * crumple + px;
-		dst[i].vy = src[i].vy + (dam[i].vy - src[i].vy) * crumple;
-		dst[i].vz = src[i].vz + (dam[i].vz - src[i].vz) * crumple + pz;
+		float* s = shift[i];
+
+		s[0] = (dam[i].vx - src[i].vx) * crumple + px;
+		s[1] = (dam[i].vy - src[i].vy) * crumple;
+		s[2] = (dam[i].vz - src[i].vz) * crumple + pz;
+
+		if (f->valid)
+		{
+			float o[3], x = src[i].vx, z = src[i].vz;
+			float roomS = SpreadRoomS(f, z), free = 24.0f;
+
+			SpreadAt(f, x, src[i].vy, z, o);
+
+			s[0] += o[0];
+			s[1] += o[1];
+			s[2] += o[2];
+
+			// everything together stays in the room there is, so nothing folds over or gets into the wheels
+			s[2] = DentClamp(s[2], z > f->zMid ? -DMAX(SpreadRoomR(f, z), free) : -free, z < f->zMid ? DMAX(SpreadRoomF(f, z), free) : free);
+
+			if (fabsf(x) < 0.1f * f->hw)
+				s[0] = DentClamp(s[0], -roomS, roomS);
+			else if (x > 0.0f)
+				s[0] = -DentClamp(-s[0], -8.0f, roomS);
+			else
+				s[0] = DentClamp(s[0], -8.0f, roomS);
+
+			s[1] = DentClamp(s[1], -35.0f, 12.0f);
+
+			// sills and floor never go down
+			if (src[i].vy > f->yMax - 20.0f)
+				s[1] = DMIN(s[1], 0.0f);
+		}
+	}
+
+	if (f->valid)
+	{
+		BuildCarWheelBend(list, clean, src, shift);
+		GuardCarTyres(list, clean, src, shift);
+	}
+
+	for (i = 0; i < clean->num_vertices && i < MAX_DENTING_VERTS; i++)
+	{
+		dst[i].vx = src[i].vx + (int)floorf(shift[i][0] + 0.5f);
+		dst[i].vy = src[i].vy + (int)floorf(shift[i][1] + 0.5f);
+		dst[i].vz = src[i].vz + (int)floorf(shift[i][2] + 0.5f);
 	}
 
 	// damaged textures appear around the hits first
@@ -414,10 +885,10 @@ static void DentCarImproved(CAR_DATA* cp)
 
 		for (i = 0; i < MAX_DAMAGE_ZONE_POLYS && ids[i] != 0xFF; i++)
 		{
-			float close = MIN(1.0f, 0.3f + polyWeight[ids[i]] * 1.5f);
+			float close = DMIN(1.0f, 0.3f + polyWeight[ids[i]] * 1.5f);
 			int level = uvs[ids[i]].u3 + ((int)(residual[zone] + list->recorded[zone] * close) >> 10);
 
-			uvs[ids[i]].u3 = MIN(level, 2);
+			uvs[ids[i]].u3 = DMIN(level, 2);
 		}
 	}
 

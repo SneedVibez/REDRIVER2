@@ -497,11 +497,50 @@ void GlobalTimeStep(void)
 
 					if (howHard > 0)
 					{
+#ifndef PSX
+						// [A] where the metal of each car is pushed to: along the normal and partly the way the cars slide
+						int push0[3], push1[3];
+						{
+							float u[3], len = 0.0f, along = 0.0f;
+							int k;
+
+							for (k = 0; k < 3; k++)
+							{
+								u[k] = pointVel0[k];
+								len += u[k] * u[k];
+							}
+
+							len = sqrtf(len);
+
+							for (k = 0; k < 3; k++)
+							{
+								u[k] = len > 0.0f ? u[k] / len : normal[k] / 4096.0f;
+								along += u[k] * normal[k] / 4096.0f;
+							}
+
+							for (k = 0; k < 3; k++)
+							{
+								float n = normal[k] / 4096.0f;
+
+								push1[k] = (int)((along > 0.0f ? n * along + (u[k] - n * along) * 0.5f : n) * 4096.0f);
+								push0[k] = -push1[k];
+							}
+						}
+
+						SetCarDentPush(push1);
+#endif
 						if (DamageCar3D(c1, &lever1, howHard >> 1, cp))
 							c1->ap.needsDenting = 1;
 
+#ifndef PSX
+						SetCarDentPush(push0);
+#endif
 						if (DamageCar3D(cp, &lever0, howHard >> 1, c1))
 							cp->ap.needsDenting = 1;
+
+#ifndef PSX
+						SetCarDentPush(NULL);
+#endif
 
 						if (howHard > 0x32000)
 						{
@@ -757,7 +796,18 @@ void SetShadowPoints(CAR_DATA* c0, VECTOR* outpoints)
 
 	for (i = 0; i < 4; i++)
 	{
+#ifndef PSX
+		// [A] shadow follows the pushed in body
+		SVECTOR point = car_cos->cPoints[i], shift;
+
+		GetCarBodyShift(c0, -point.vx, -point.vy, -point.vz, &shift);
+		point.vx -= shift.vx;
+		point.vz -= shift.vz;
+
+		gte_ldv0(&point);
+#else
 		gte_ldv0(&car_cos->cPoints[i]);
+#endif
 		gte_rtv0tr();
 		gte_stlvnl(&outpoints[i]);
 		outpoints[i].vy = MapHeight(&outpoints[i]);

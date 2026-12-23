@@ -672,6 +672,11 @@ void DrawCarWheels(CAR_DATA *cp, MATRIX *RearMatrix, VECTOR *pos, int zclip)
 	MATRIX SteerMatrix;
 	VECTOR WheelPos;
 	SVECTOR sWheelPos;
+
+	// [A] wheels bent by the hits
+	MATRIX TiltMatrix, BentMatrix;
+	const CAR_WHEEL_BEND* bend = GetCarWheelBend(cp);
+	int useBent;
 #endif
 
 	D_CHECK_ERROR(cp < car_data, "Invalid car");
@@ -830,6 +835,45 @@ void DrawCarWheels(CAR_DATA *cp, MATRIX *RearMatrix, VECTOR *pos, int zclip)
 		sWheelPos.vz = -wheelDisp->vz;
 		sWheelPos.vy = (-wheelSize - wheelDisp->vy) - wheel->susCompression + 14;
 
+#ifndef PSX
+		useBent = 0;
+
+		if (bend)
+		{
+			const CAR_WHEEL_BEND* b = &bend[wheelnum];
+
+			sWheelPos.vx += b->ox;
+			sWheelPos.vz += b->oz;
+
+			if (b->toe | b->camber)
+			{
+				// bent rim wobbles while it turns slowly
+				int spin = (wheelnum & 1) ? BackWheelRotation[car_id] : FrontWheelRotation[car_id];
+				int wobble = ((wheelnum & 1) ? WheelModelBack : WheelModelFront) == gFastWheelModelPtr ? 0 : b->wobble;
+				int toe = b->toe + FIXEDH(wobble * RCOS(spin)) + ((wheelnum & 1) ? 0 : cp->wheel_angle);
+				int camber = b->camber + FIXEDH(wobble * RSIN(spin));
+
+				toe = MAX(-560, MIN(560, toe));
+
+				int ca = RCOS(toe), sa = RSIN(toe), cb = RCOS(camber), sb = RSIN(camber);
+
+				// steering turn as in SteerMatrix, then the lean
+				TiltMatrix.m[0][0] = FIXEDH(ca * cb);
+				TiltMatrix.m[0][1] = -FIXEDH(ca * sb);
+				TiltMatrix.m[0][2] = sa;
+				TiltMatrix.m[1][0] = sb;
+				TiltMatrix.m[1][1] = cb;
+				TiltMatrix.m[1][2] = 0;
+				TiltMatrix.m[2][0] = -FIXEDH(sa * cb);
+				TiltMatrix.m[2][1] = FIXEDH(sa * sb);
+				TiltMatrix.m[2][2] = ca;
+
+				MulMatrix0(RearMatrix, &TiltMatrix, &BentMatrix);
+				useBent = 1;
+			}
+		}
+#endif
+
 		gte_SetRotMatrix(RearMatrix);
 		gte_ldv0(&sWheelPos);
 
@@ -843,6 +887,13 @@ void DrawCarWheels(CAR_DATA *cp, MATRIX *RearMatrix, VECTOR *pos, int zclip)
 
 		gte_SetTransVector(&WheelPos);
 
+#ifndef PSX
+		if (useBent)
+		{
+			gte_SetRotMatrix(&BentMatrix);
+		}
+		else
+#endif
 		if ((wheelnum & 1) == 0) 
 		{
 			gte_SetRotMatrix(&FrontMatrix);
@@ -1572,6 +1623,9 @@ void DrawCar(CAR_DATA* cp, int view)
 	{
 		int doSmoke = 0;
 
+#ifndef PSX
+		SetCarBodyShiftOff(cp, 0);
+#endif
 		WheelSpeed = cp->hd.speed * 8192;
 		maxDamage = MaxPlayerDamage[0];
 
@@ -1629,6 +1683,9 @@ void DrawCar(CAR_DATA* cp, int view)
 	}
 	else
 	{
+#ifndef PSX
+		SetCarBodyShiftOff(cp, 1);		// this model has no damage
+#endif
 		CarModelPtr = &NewLowCarModel[model];
 		CarModelPtr->nlist = gTempCarVertDump[cp->id];
 

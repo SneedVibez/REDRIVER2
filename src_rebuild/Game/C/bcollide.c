@@ -469,7 +469,7 @@ int DamageCar3D(CAR_DATA *cp, LONGVECTOR4* delta, int strikeVel, CAR_DATA *pOthe
 
 #ifndef PSX
 	// [A]
-	AddCarDent(cp, door, FIXEDH(cp->hd.where.m[0][1] * (*delta)[0] + cp->hd.where.m[1][1] * (*delta)[1] + cp->hd.where.m[2][1] * (*delta)[2]), nose, damageBefore);
+	AddCarDent(cp, door, FIXEDH(cp->hd.where.m[0][1] * (*delta)[0] + cp->hd.where.m[1][1] * (*delta)[1] + cp->hd.where.m[2][1] * (*delta)[2]), nose, damageBefore, NULL, value > 0 ? strikeVel / 1500 : 0);
 #endif
 
 	player_id = GetPlayerId(cp);
@@ -559,8 +559,10 @@ void DamageCar(CAR_DATA *cp, CDATA2D *cd, CRET2D *collisionResult, int strikeVel
 		ApplyDamage(cp, region, value, 0);
 
 #ifndef PSX
-		// [A]
-		AddCarDent(cp, door, 0, nose, damageBefore);
+		// [A] the normal is where the car is pushed to
+		int push[3] = { collisionResult->surfNormal.vx, 0, collisionResult->surfNormal.vz };
+
+		AddCarDent(cp, door, 0, nose, damageBefore, push, value > 0 ? strikeVel >> 12 : 0);
 #endif
 
 		CollisionSound(player_id, cp, impact, 0);
